@@ -1,7 +1,7 @@
 // SuperTimeout and SuperInterval
 // version : 1.0
-// author  : Manheart Earthman a.k.a. B. A. Bilgekılınç Topraksoy a.k.a. 土本 智一勇夫剛志
-// license : Good People's License BY-SA
+// author  : Manheart G. W. Earthman a.k.a. B. A. Bilgekılınç Topraksoy a.k.a. 土本 智一勇夫剛志
+// license : To be decided
 // supertimeout.js was created during the development of https://speakworldlanguages.app
 
 "use strict";
@@ -136,7 +136,7 @@ class SuperTimeout {
   }
 
   clear() { // DEBUG top.console.log("clearing... » fired by parent method");
-  	this._reset();
+    this._reset();
     this._getLost();
   }
 } // END OF SuperTimeout class
@@ -233,14 +233,14 @@ class SuperInterval extends SuperTimeout {
 // ---
 // Call these functions to PAUSE-UNPAUSE ALL SuperTimeout and SuperInterval instances
 function pauseAllSuperTimers() {
-    // Iterate through listOfAllTickingSuperTimers to pause all active SuperTimers
-    for (const timer of listOfAllTickingSuperTimers) {
-      timer.pause();
-    }
+  // Iterate through listOfAllTickingSuperTimers to pause all active SuperTimers
+  for (const timer of listOfAllTickingSuperTimers) {
+    timer.pause();
+  }
 }
 function unpauseAllSuperTimers() {
-    // Iterate through listOfAllTickingSuperTimers to unpause all active SuperTimers
-    for (const timer of listOfAllTickingSuperTimers) {
-      timer.resume();
-    }
+  // Iterate through listOfAllTickingSuperTimers to unpause all active SuperTimers
+  for (const timer of listOfAllTickingSuperTimers) {
+    timer.resume();
+  }
 }

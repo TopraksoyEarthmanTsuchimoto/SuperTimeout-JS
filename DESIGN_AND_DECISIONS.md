@@ -1,0 +1,111 @@
+# Design and decisions
+
+This file records **choices we have made** and the **compatibility policy** they must satisfy. Task tracking lives in `TODO.md`. Do not move resolved tasks here; move the *reason* we chose one option over another.
+
+---
+
+## Compatibility policy
+
+Prefer **backward compatibility for as long as possible**. New features and refactors should keep working on the same class of machines the library already aimed at, unless we explicitly accept a break.
+
+Every change and addition must be evaluated against these two floors:
+
+1. **A Windows 7 PC that received the latest updates available for it**
+2. **Android 6.0** (Marshmallow, API 23)
+
+**Exception — Internet Explorer does not concern this project.** Do not support IE (including IE11 on Windows 7). Do not polyfill for it, test on it, or treat “this would break IE” as a compatibility loss. Windows 7 still counts, via Chrome 109, Edge 109, Firefox 115 ESR, and Opera 95.
+
+“Could run” means: the last version of that browser that still officially supported the OS (or, if a current line still supports it, the last version before support was dropped). It does **not** mean “whatever is current on a modern PC.”
+
+If a modernization task would **sacrifice** that compatibility, the AI agent must **not** silently do it. The agent must act as an advisor and supply enough information to weigh gains against losses (see [When compatibility would be sacrificed](#when-compatibility-would-be-sacrificed)).
+
+---
+
+## Final browser versions on the two floors
+
+Versions below are the last **major** lines that could still be installed and run on those operating systems. Chromium-based browsers share an engine with Chrome of the same generation; engine version is what matters for JavaScript features.
+
+### Windows 7 (latest available Microsoft updates)
+
+Windows 7 never shipped Chromium Edge. After updates, Microsoft’s own browser is **Internet Explorer 11**. That browser is **out of scope**. Chrome, Edge, Firefox, Opera, and Brave are user-installed and **are** in scope.
+
+| Browser | Last version that ran on Windows 7 | Engine (approx.) | Notes |
+|---|---|---|---|
+| Internet Explorer | **11** | Trident | **Out of scope.** Listed only so it is not mistaken for a floor. |
+| Microsoft Edge (Chromium) | **109** | Blink 109 | Last Edge for Win7/8/8.1 (Jan 2023). No further features or security updates on this OS. |
+| Google Chrome | **109** | Blink 109 | Last Chrome for Win7/8/8.1 (released 10 Jan 2023). |
+| Mozilla Firefox | **115** (ESR 115.x) | Gecko 115 | Last rapid-release was 115. Users were moved to **Firefox ESR 115**. Security patches continued on 115.x (e.g. 115.33.0 in Feb 2026); that ESR line is the last Firefox for Win7. |
+| Opera | **95** | Blink 109 | Last Opera for Win7/8.1 (Feb 2023). |
+| Brave | **1.47.x** | Blink 109 | Follows Chrome 109. |
+| Safari | **5.1.7** (2012) | WebKit (obsolete) | Windows Safari was abandoned. Not a realistic target. |
+
+### Android 6.0
+
+| Browser | Last version that ran on Android 6.0 | Engine (approx.) | Notes |
+|---|---|---|---|
+| Google Chrome | **106** | Blink 106 | Chromium dropped API 23 after M106 (Sep–Oct 2022). M107+ requires Android 7. |
+| Android System WebView | **106** | Blink 106 | Same Chromium cutoff as Chrome. In-app WebViews on un-updated devices can be older. |
+| Mozilla Firefox | **143** | Gecko 143 | Android 5–7 were supported through 143. **Firefox 144** raised the minimum to Android 8.0. |
+| Samsung Internet | **17.0.x** (e.g. 17.0.8.9 / 17.0.7.34) | Blink **96** | Last Play-Store builds advertised for Android 6.0. **Older engine than Chrome 106.** |
+| Opera for Android | Last Chromium-**106** build (~**72**, 2022) | Blink 106 | Follows Chrome’s min-SDK drop. Exact marketing number tracks Chromium, not desktop Opera 95. |
+| Microsoft Edge (Android) | **106** | Blink 106 | Follows Chrome’s Android 6 cutoff. |
+| AOSP Browser | Stock Marshmallow WebView | WebKit/Blink of the device image | Unmaintained; only relevant if Chrome was never installed. |
+
+### Practical JS floor for this project
+
+Until we record a different decision, treat the **feature floor** as the *weakest still-plausible engine* among browsers people actually use on those two OS versions:
+
+| Role | Engine | Why it is the floor |
+|---|---|---|
+| Worst Chromium still common | **Samsung Internet 17 ≈ Chrome 96** | Android 6 Galaxy devices that never moved off Samsung Internet |
+| Worst Chrome/Edge/Opera/Brave | **Chrome 106 / Edge 109** | Last Google/Microsoft Chromium on Android 6 / Windows 7 |
+| Worst Firefox | **Firefox 115** | Last Firefox major on Windows 7 (Android 6 can go to 143) |
+| Out of scope | **Internet Explorer (all versions)** | Does not concern this project |
+| Not in the floor unless we decide otherwise | **Safari 5 for Windows** | Abandoned; current source already uses ES6 `class` |
+
+So: **Chrome 96-level JavaScript** is the conservative Chromium bar; **Firefox 115** is the Gecko bar. Anything that needs Chrome 110+, Firefox 116+, or native private fields in *all* engines must be called out as a compatibility sacrifice (or limited to an optional modern build).
+
+---
+
+## When compatibility would be sacrificed
+
+If a task (syntax, APIs, build target, package format, tests-only tooling vs shipped code) would fail on Windows 7 or Android 6.0 at the **in-scope** versions in the tables above, the AI agent must **stop and advise**, not just implement. Internet Explorer is not in scope; breaking IE is not a compatibility sacrifice and does not require this briefing.
+
+Provide at least:
+
+1. **What would break** — which floor (Win7 / Android 6), which browser+version, which language or API feature.
+2. **What we gain** — correctness, maintainability, bundle size, types, security, developer experience, etc.
+3. **What we lose** — users or environments that stop working; whether the *library file* breaks or only the *toolchain*.
+4. **Ways to keep both** — transpile, optional modern `dist`, feature detect, public API unchanged with private modern internals, dual packages.
+5. **Reversibility** — easy to undo, or a one-way major version.
+6. **Recommendation** — keep compatibility, accept a documented break, or split (legacy script vs modern module).
+
+Do not present a single path as inevitable. The humans decide after that briefing.
+
+**Shipped library vs development toolchain:** requiring a modern Node to *build* the project is a smaller sacrifice than requiring Chrome 120 to *run* `supertimeout.js`. Still state both clearly.
+
+---
+
+## Decision log
+
+Record each accepted choice here so later work does not re-litigate it.
+
+### 2026-11-06 — Keep backward compatibility as long as possible
+
+- **Choice:** Evaluate every change against Windows 7 (latest available updates) and Android 6.0. Prefer not breaking the last **in-scope** browsers those OS versions can run. **Internet Explorer is an exception and does not concern this project.**
+- **Why:** Commercial quality includes machines that cannot move to Windows 10+ or Android 7+. IE is not a target; the shipped file already uses ES6 `class`.
+- **Consequence:** Modern syntax and APIs are allowed in *tooling* more freely than in *shipped* JS. Compatibility-breaking modernizations (other than IE) need an explicit entry in this log after an advisor briefing. Breaking IE needs neither a briefing nor a workaround.
+
+---
+
+## Template for later entries
+
+```
+### YYYY-MM-DD — Short title
+
+- **Choice:**
+- **Alternatives considered:**
+- **Compatibility impact:** (Win7 / Android 6 / none / toolchain only)
+- **Why:**
+- **Consequence:**
+```

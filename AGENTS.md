@@ -1,0 +1,123 @@
+# AGENTS.md
+
+Instructions for AI agents working in SuperTimeout-JS. Read this file first, then `DESIGN_AND_DECISIONS.md`, then `TODO.md`, then `supertimeout.js`. The human maintainer is TopraksoyEarthmanTsuchimoto (frontend-leaning). Do not assume backend, npm, or CI knowledge; explain those in plain language.
+
+Goal: raise this library to **commercial quality** (correct timers, versionable API, tests, shippable package) **without** silently breaking the compatibility floors.
+
+---
+
+## Do not start work from the backlog
+
+`TODO.md` is a backlog, not a mandate.
+
+- Do **not** start any TODO item until TopraksoyEarthmanTsuchimoto says to do that item (or names it clearly) in the current chat.
+- Do **not** skip ahead to neighboring items. Completing one item is not permission for the next.
+- Suggested order in `TODO.md` is advice for TopraksoyEarthmanTsuchimoto, not a queue you drain on your own.
+- When approved work is actually done, **tick the matching checkboxes in `TODO.md` in the same change.**
+
+---
+
+## Files you may touch
+
+- Edit **only files TopraksoyEarthmanTsuchimoto named** or files that **already exist**, unless this document already authorizes a specific new file.
+- **New files need a separate yes** in chat, except:
+  - `TRIMMED.md` — approved archive for text removed from shipped source. Create it on the first trim if it is missing.
+  - This `AGENTS.md` — already requested.
+- Do not add `package.json`, `dist/`, CI, LICENSE, tests, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
+
+---
+
+## Git
+
+Never commit, push, or open a pull request unless TopraksoyEarthmanTsuchimoto explicitly asks in that chat.
+
+---
+
+## Compatibility (must follow)
+
+Source of truth: `DESIGN_AND_DECISIONS.md`.
+
+- Prefer backward compatibility as long as possible.
+- Floors: **Windows 7** (latest updates available for it) and **Android 6.0**.
+- **Internet Explorer is out of scope** (all versions, including IE11). Do not support, polyfill, test, or treat “breaks IE” as a loss.
+- In-scope engines (conservative): **Samsung Internet 17 ≈ Chrome 96**, **Chrome 106 / Edge 109**, **Firefox 115**.
+- If a change would fail those in-scope browsers, **stop and advise** (what breaks, gains, losses, ways to keep both, reversibility, recommendation). Do not implement the break until TopraksoyEarthmanTsuchimoto decides. Record the choice in `DESIGN_AND_DECISIONS.md` **only after** confirmation in chat.
+- Breaking IE does **not** require that briefing.
+
+Shipped library vs toolchain: requiring modern Node to *build* is a smaller issue than requiring a modern browser to *run* `supertimeout.js`. Still state both.
+
+---
+
+## Decisions
+
+- `DESIGN_AND_DECISIONS.md` is the log of **confirmed** choices.
+- **Never invent a decision** because an implementation default was convenient.
+- Propose in chat. Write the log entry **only after TopraksoyEarthmanTsuchimoto confirms**.
+- Do not re-litigate logged decisions unless TopraksoyEarthmanTsuchimoto reopens them.
+
+---
+
+## Public API
+
+Current names: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `unpauseAllSuperTimers`, instance `pause` / `resume` / `clear` / `restart` / `remainingTime`, and the global list `listOfAllTickingSuperTimers`.
+
+- **Additive changes are preferred.**
+- **Renames are allowed if old names keep working as aliases** (e.g. `resumeAllSuperTimers` plus `unpauseAllSuperTimers`). Do not drop an old name without an explicit break decision.
+- Hiding the mutable global list is a TODO, not something to do unprompted.
+
+---
+
+## How to change `supertimeout.js`
+
+When TopraksoyEarthmanTsuchimoto has approved work on the shipped file:
+
+- Move toward a **short commercial source**: explicit status, private state when the floor allows (or equivalent that still runs on Chrome 96 / Firefox 115), **minimal comments**, **no essay comments**.
+- **Never treat trimmed text as disposable.** Move removed comments, earlier statements, and narrative into **`TRIMMED.md`** (dated sections, enough context to restore). If a trim would lose information and you cannot archive it, stop.
+- Do not use `window`, `document`, or other DOM APIs in the library. It must run in **browsers and Node** even before an official package.
+- Do **not** change how globals are exposed until packaging is approved.
+
+Private fields (`#`) need a compatibility briefing: they exist in Chrome 74+ / Firefox 90+, so Chrome 96 and Firefox 115 are fine, but confirm before a wide rewrite.
+
+---
+
+## Node, npm, CI, packaging (advise-and-wait)
+
+TopraksoyEarthmanTsuchimoto is a frontend developer. On Node, npm, ESM vs CJS, CI, publishing, and similar tooling:
+
+- **Advise and wait.** Explain what it is, gains, losses, recommendation. Do not implement until a go-ahead.
+- This library does **not** need a server. Node support means the same timer logic plus, later, `import`/`require` and tests with fake timers.
+
+**Packaging plan (do not start until a separate go-ahead):**
+
+| Build | Role |
+|---|---|
+| Classic / IIFE (CDN, `<script>`) | Assign `SuperTimeout`, `SuperInterval`, pause/resume-all **and aliases** on **`globalThis`** (not `window` / `global` detect). |
+| ESM (and CJS if added) | Named `export` only. **Do not** write to `globalThis`. |
+
+Do not publish or invent a license. License is still to be decided.
+
+---
+
+## Compatibility-break briefing (template)
+
+When required, provide:
+
+1. What would break (floor, browser+version, feature)
+2. What we gain
+3. What we lose (library vs toolchain)
+4. Ways to keep both
+5. Reversibility
+6. Recommendation
+
+Do not present one path as inevitable.
+
+---
+
+## Session start
+
+1. Read `AGENTS.md`, `DESIGN_AND_DECISIONS.md`, `TODO.md`.
+2. Inspect `supertimeout.js` (and `TRIMMED.md` if present).
+3. Wait for TopraksoyEarthmanTsuchimoto to name the work. If asked “what’s next,” point at `TODO.md` suggested order and wait.
+4. After approved work: tick `TODO.md`; add a design-log entry only if a choice was confirmed in that chat.
+
+Until TopraksoyEarthmanTsuchimoto says otherwise, **do not describe this library as production-ready.**
