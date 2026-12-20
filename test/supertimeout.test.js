@@ -484,6 +484,44 @@ test("pausing an already-paused timer is harmless for timeouts and intervals", (
   assert.equal(getActiveSuperTimerCount(), 0);
 });
 
+test("SuperInterval remainingTime after a slow callback counts from when the tick started", (t) => {
+  const { SuperInterval } = loadLibrary(t);
+  // Like native setInterval (measured in Node, Chrome, Edge, Firefox), the next tick is due
+  // `delay` ms after the previous tick started, however long its callback ran.
+  let slowFor = 0;
+  let ticks = 0;
+  const iv = new SuperInterval(() => {
+    ticks += 1;
+    const ms = slowFor;
+    slowFor = 0;
+    t.mock.timers.setTime(Date.now() + ms); // the callback "runs" for ms milliseconds
+  }, 100);
+
+  // Without pausing: an 80 ms callback leaves 20 ms until the next tick.
+  slowFor = 80;
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 1);
+  assert.equal(iv.remainingTime, 20);
+  t.mock.timers.tick(19);
+  assert.equal(ticks, 1);
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 2);
+
+  // Pausing right after a slow tick keeps the real 20 ms, so resume does not push the tick back.
+  slowFor = 80;
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 3);
+  iv.pause();
+  assert.equal(iv.remainingTime, 20);
+  t.mock.timers.tick(500);
+  iv.resume();
+  t.mock.timers.tick(19);
+  assert.equal(ticks, 3);
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 4);
+  iv.clear();
+});
+
 test("remainingTime getter updates live while running and freezes while paused", (t) => {
   const { SuperTimeout, SuperInterval } = loadLibrary(t);
 

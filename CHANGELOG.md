@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Added `try ... finally` around `SuperInterval` callbacks so throwing callbacks do not corrupt `startTime` or skip interval rescheduling. A throw stops only that tick; the interval keeps ticking, like native `setInterval`.
 - Guarded `SuperInterval` catch-up `resume()` and steady ticks with a generation token so calling `pause()`, `clear()`, or `restart()` inside a callback is respected.
 - Clamped `remainingTime` to `[0, delay]` on `pause()` to avoid negative delays after tab throttling or GC pauses. A paused timer with `0` left fires on the next macrotask after `resume()`.
+- `SuperInterval` now starts each period when a tick begins, not when its callback finishes. This matches how native `setInterval` times the next tick in Node, Chrome, Edge, and Firefox. After a slow callback, `remainingTime` no longer reports a full period, and pausing at that moment no longer pushes the next tick back by the callback's running time.
 - `pauseAllSuperTimers()` and `resumeAllSuperTimers()` now iterate over a snapshot of active timers.
 - Updated `supertimeout_example.html` and `superinterval_example.html` to load local `./supertimeout.js` and use `getActiveSuperTimerCount()` / `resumeAllSuperTimers()`.
 - The timeout demo's Clear button now checks `status` instead of `remainingTime`, so a late-firing timer is still cleared and a second click says "already cleared."

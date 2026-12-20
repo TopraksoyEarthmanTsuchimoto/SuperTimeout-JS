@@ -4,6 +4,14 @@ Text removed from `supertimeout.js` during refactors is archived here so design 
 
 ---
 
+## 2026-12-20 — Interval period starts when the tick begins
+
+Replaced in `supertimeout.js`, `[kOnTickFinally]()`, when `SuperInterval` changed from recording the period start after the callback finished to recording it when the tick began:
+
+- `// Native setInterval keeps ticking after a callback throws; keep startTime current unless cancelled/paused/restarted.`
+
+---
+
 ## 2026-12-19 — Step 1 correctness refactor (state enum, clamping, `finally` cleanup)
 
 Archived from `supertimeout.js` when replacing `timeoutID` / `intervalID` / `isPaused` lifecycle checks with an explicit `status` state machine:

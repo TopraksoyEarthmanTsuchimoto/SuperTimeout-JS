@@ -20,13 +20,27 @@ Relevant code: `supertimeout_example.html`, `myClearFunction()`; `supertimeout.j
 
 Status: Resolved on 2026-12-20. `myClearFunction()` now checks `status === "completed"` (and `"cleared"`, so a second click no longer says “already complete”). This was checked with a fake-timer run of the demo script.
 
-### Medium — Slow interval callbacks can make `remainingTime` disagree with the next scheduled tick
+### Medium — Slow interval callbacks can make `remainingTime` disagree with the next scheduled tick (resolved; two smaller cases remain)
 
 After each interval callback, the library resets its elapsed-time baseline to the callback's completion time. The native interval continues on its own schedule. If a callback takes as long as, or longer than, the interval delay, the next tick may be due soon after the callback returns while `remainingTime` reports nearly a full period. Pausing and resuming at that point can delay the next tick further.
 
 Relevant code: `supertimeout.js`, `kOnTickFinally()` and the steady `setInterval()` callback.
 
-Status: Open. Not yet tracked in `TODO.md`.
+Status: Confirmed by measurement, then resolved on 2026-12-20. Node 26.15, headless Chrome 159, headless Edge 159 and headless Firefox 162 all measure the next native tick from when the callback **starts**. Before the fix, with a 100 ms interval:
+
+| Callback time | `remainingTime` says | Real time to next tick |
+|---|---|---|
+| 80 ms | 100 ms | about 20 ms |
+| 150 ms | 100 ms | 0 ms (tick due right away) |
+
+Fix: `SuperInterval` now records the period start when a tick begins (`kOnTickFinally()` receives the tick's start time). Rerunning the same check in all four engines, `remainingTime` right after a slow tick is within about 2 ms of the real time to the next tick (20 ms after an 80 ms callback, 0 ms after a 150 ms one). The test “SuperInterval remainingTime after a slow callback counts from when the tick started” covers it.
+
+Remaining cases, not fixed and not yet tracked in `TODO.md`:
+
+- **A tick that fires late.** For example, it runs right after an over-long callback. The engines then disagree on how to time the following tick. Node and Firefox time it `delay` ms from the late tick, which matches the library. Chrome and Edge keep the original 100 ms grid, so the following tick comes sooner (measured about 34–64 ms instead of 100 ms). In Chromium, `remainingTime` right after a late tick can therefore overestimate by up to the lateness. Only a library-managed schedule, such as chained `setTimeout`s instead of `setInterval`, would make this the same in every engine. That is a design choice to decide.
+- **The catch-up tick after `resume()`.** The library starts a fresh native interval when the catch-up callback finishes, so a slow catch-up callback shifts every later tick by its running time. `remainingTime` stays accurate there, but the schedule differs from an interval that was never paused.
+
+Browser versions near the floor (Chrome 96 / Firefox 115) were not measured.
 
 ### Low — README describes `remainingTime` as a paused-time snapshot (resolved)
 

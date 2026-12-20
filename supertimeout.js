@@ -102,10 +102,10 @@
       this.#callback.call(this);
     }
 
-    [kOnTickFinally](token) {
-      // Native setInterval keeps ticking after a callback throws; keep startTime current unless cancelled/paused/restarted.
+    [kOnTickFinally](token, tickStartTime) {
+      // Native setInterval times the next tick from when this one started, even if the callback was slow or threw.
       if (this.#status === "running" && this.#token === token) {
-        this.#startTime = Date.now();
+        this.#startTime = tickStartTime;
         this.#remainingTime = this.#delay;
       }
     }
@@ -226,10 +226,11 @@
         if (!this[kIsActiveToken](token)) {
           return;
         }
+        const tickStartTime = Date.now();
         try {
           this[kInvokeCallback]();
         } finally {
-          this[kOnTickFinally](token);
+          this[kOnTickFinally](token, tickStartTime);
         }
       }, this[kGetDelay]());
     }
