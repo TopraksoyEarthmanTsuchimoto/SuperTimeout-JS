@@ -9,8 +9,11 @@ const vm = require("node:vm");
 const sourcePath = path.join(__dirname, "..", "supertimeout.js");
 const sourceCode = fs.readFileSync(sourcePath, "utf8");
 
-function loadLibrary(t) {
+// Node's mock timers do not fake `performance`, so the fake one reads the mocked clock.
+// `mockedNow` is captured at load, so a test that reassigns `Date.now` moves only the wall clock.
+function loadLibrary(t, { performance = "fake" } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  const mockedNow = globalThis.Date.now.bind(globalThis.Date);
   const ctx = {
     setTimeout: globalThis.setTimeout,
     clearTimeout: globalThis.clearTimeout,
@@ -21,9 +24,25 @@ function loadLibrary(t) {
     Number,
     Error,
     Set,
+    mockedNow,
   };
+  if (performance === "fake") {
+    ctx.performance = { now: () => mockedNow() };
+  } else if (performance !== "none") {
+    ctx.performance = performance;
+  }
   vm.runInNewContext(sourceCode, ctx);
   return ctx;
+}
+
+function withWallClockOffset(ctx, offsetMs, fn) {
+  const original = ctx.Date.now;
+  ctx.Date.now = () => ctx.mockedNow() + offsetMs;
+  try {
+    fn();
+  } finally {
+    ctx.Date.now = original;
+  }
 }
 
 function loadTwice(t, secondSource) {
@@ -231,20 +250,21 @@ test("SuperTimeout pause and resume use leftover time", (t) => {
 });
 
 test("SuperTimeout remainingTime clamps to 0 when elapsed exceeds delay", (t) => {
-  const { SuperTimeout, Date: MockDate } = loadLibrary(t);
+  const ctx = loadLibrary(t);
   let calls = 0;
 
-  const timer = new SuperTimeout(() => {
+  const timer = new ctx.SuperTimeout(() => {
     calls += 1;
   }, 50);
 
-  // Simulate heavy throttling / GC pause before pause() runs
-  const baseNow = MockDate.now;
-  MockDate.now = () => baseNow() + 500;
+  // Simulate heavy throttling / GC pause before pause() runs: the monotonic clock moves on
+  // while the native timer has not fired yet.
+  const baseNow = ctx.performance.now;
+  ctx.performance.now = () => baseNow() + 500;
   try {
     timer.pause();
   } finally {
-    MockDate.now = baseNow;
+    ctx.performance.now = baseNow;
   }
 
   assert.equal(timer.remainingTime, 0);
@@ -684,4 +704,97 @@ test("remainingTime getter updates live while running and freezes while paused",
   assert.equal(interval.remainingTime, 90);
   interval.clear();
   assert.equal(interval.remainingTime, 0);
+});
+
+test("changing the system clock does not change remainingTime or the paused leftover", (t) => {
+  const ctx = loadLibrary(t);
+  const HOUR = 3600000;
+  let timeoutCalls = 0;
+  let ticks = 0;
+  const timeout = new ctx.SuperTimeout(() => {
+    timeoutCalls += 1;
+  }, 100);
+  const interval = new ctx.SuperInterval(() => {
+    ticks += 1;
+  }, 100);
+
+  t.mock.timers.tick(40);
+  for (const offset of [HOUR, -HOUR]) {
+    withWallClockOffset(ctx, offset, () => {
+      assert.equal(timeout.remainingTime, 60);
+      assert.equal(interval.remainingTime, 60);
+    });
+  }
+
+  // Pause while the clock is an hour ahead, resume while it is an hour behind.
+  withWallClockOffset(ctx, HOUR, () => {
+    timeout.pause();
+    interval.pause();
+  });
+  assert.equal(timeout.remainingTime, 60);
+  assert.equal(interval.remainingTime, 60);
+  t.mock.timers.tick(500);
+  withWallClockOffset(ctx, -HOUR, () => {
+    timeout.resume();
+    interval.resume();
+    t.mock.timers.tick(20);
+    assert.equal(timeout.remainingTime, 40);
+    assert.equal(interval.remainingTime, 40);
+  });
+
+  t.mock.timers.tick(39);
+  assert.equal(timeoutCalls, 0);
+  assert.equal(ticks, 0);
+  t.mock.timers.tick(1);
+  assert.equal(timeoutCalls, 1);
+  assert.equal(ticks, 1);
+
+  // A clock jump during the steady interval phase does not move the next tick either.
+  t.mock.timers.tick(30);
+  withWallClockOffset(ctx, HOUR, () => {
+    assert.equal(interval.remainingTime, 70);
+  });
+  interval.clear();
+});
+
+test("remainingTime stays a whole number when the clock reports fractions of a millisecond", (t) => {
+  const ctx = loadLibrary(t);
+  let fraction = 0.25;
+  ctx.performance.now = () => ctx.mockedNow() + fraction;
+  let calls = 0;
+  const timer = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+
+  t.mock.timers.tick(40);
+  fraction = 0.75; // 40.5 ms elapsed, 59.5 ms left
+  assert.equal(timer.remainingTime, 60);
+  timer.pause();
+  assert.equal(timer.remainingTime, 60);
+
+  timer.resume();
+  fraction = 0.5;
+  t.mock.timers.tick(30); // 29.75 ms into the resumed run, 30.25 ms left
+  assert.equal(timer.remainingTime, 31);
+  t.mock.timers.tick(30);
+  assert.equal(calls, 1);
+});
+
+test("without performance.now the library falls back to Date.now", (t) => {
+  for (const performance of ["none", {}]) {
+    const ctx = loadLibrary(t, { performance });
+    let calls = 0;
+    const timer = new ctx.SuperTimeout(() => {
+      calls += 1;
+    }, 100);
+    t.mock.timers.tick(40);
+    assert.equal(timer.remainingTime, 60);
+    timer.pause();
+    t.mock.timers.tick(200);
+    assert.equal(timer.remainingTime, 60);
+    timer.resume();
+    t.mock.timers.tick(60);
+    assert.equal(calls, 1);
+    t.mock.timers.reset();
+  }
 });

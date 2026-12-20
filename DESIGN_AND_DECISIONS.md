@@ -125,7 +125,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - Callers that read `listOfAllTickingSuperTimers`, used the `_` methods, or relied on `instanceof SuperTimeout` for intervals must migrate.
   - The version header in `supertimeout.js` reads `2.0.0-dev` until release, then `2.0.0` (confirmed in chat 2026-12-20).
   - Each script load still creates its own private registry (see `BUG_HUNT_FINDINGS.md`). That is to be settled with packaging. *(Settled for the script-tag file by the next entry.)*
-  - Auto-start, callback arguments / `this`, and clock source are **not** decided by this entry.
+  - Auto-start, callback arguments / `this`, and clock source are **not** decided by this entry. *(Callback arguments / `this` and clock source were decided by later entries.)*
 
 ### 2026-12-20 — When the script loads twice, the first copy wins
 
@@ -172,6 +172,16 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** Toolchain only. Glob patterns in `--test` need Node 21 or newer, and Node 22 is the oldest version tested. The shipped `supertimeout.js` is unchanged.
 - **Why:** The first CI run failed on Node 22 and 24 because only Node 26 accepts a folder argument (`node --test test/`). Node 22 and 24 looked for a file named `test` and stopped with `MODULE_NOT_FOUND` before running any test.
 - **Consequence:** New test files run automatically only if they live under `test/` and end in `.test.js`.
+
+### 2026-12-20 — Measure elapsed time with `performance.now()`
+
+- **Choice:** Elapsed time uses `performance.now()`, falling back to `Date.now()` where it is missing. `remainingTime` is rounded up with `Math.ceil`, so it stays a whole number and is `0` only when the timer is due.
+- **Alternatives considered:**
+  - Keeping `Date.now()`.
+  - Returning fractional `remainingTime`.
+- **Compatibility impact:** None within the floor (`performance.now()` is Chrome 24+ / Firefox 15+; the fallback covers environments without it).
+- **Why:** System clock changes (manual, or automatic time sync) no longer change remaining times, which now agree with the clock native timers use.
+- **Consequence:** Background-tab and sleep behavior follow the browser or Node; the README says so.
 
 ---
 

@@ -58,13 +58,13 @@ Relevant code: `README.md`, Installation section; `TODO.md`, CDN / install story
 
 Status: Mitigated on 2026-12-20. The 2.0 commits are already on `main`, so `@main` users now receive the breaking `2.0.0-dev` code. The README no longer offers a CDN link until 2.0.0 is released, warns against `@main`, and explains how to upgrade. Pages that already use `@main` cannot be fixed from this repository; the README tells their owners what to change. This finding is fully resolved once `v2.0.0` is tagged and the README links it. Tracked in `TODO.md`, “CDN / install story.”
 
-### Known open risk — Wall-clock adjustments can distort elapsed-time calculations
+### Known risk — Wall-clock adjustments can distort elapsed-time calculations (resolved)
 
 The implementation uses `Date.now()` for elapsed-time math. If the system clock moves forward or backward, the calculated remaining time can be distorted. The TODO already records evaluating `performance.now()` and documenting background-tab behavior.
 
 Relevant code: `supertimeout.js`, `remainingTime`, `kStart()`, and `resume()`; `TODO.md`, Clock source.
 
-Status: Open. Tracked in `TODO.md`, “Clock source.”
+Status: Resolved on 2026-12-20. Elapsed time now comes from `performance.now()`, which the system clock does not move. `Date.now()` is used only where `performance.now()` is missing. The test “changing the system clock does not change remainingTime or the paused leftover” moves the wall clock an hour forward and back while timers run and pause.
 
 ## Review scope
 

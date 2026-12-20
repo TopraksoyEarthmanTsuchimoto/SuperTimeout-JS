@@ -54,7 +54,9 @@ You can then call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on it.
 ## Methods
 Call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on either timer type.
 ## Properties
-`remainingTime` gives the timer's remaining time in milliseconds. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
+`remainingTime` gives the timer's remaining time in milliseconds. It is a whole number, rounded up. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
+
+Remaining time is measured with `performance.now()`, or `Date.now()` where `performance.now()` is not available. With `performance.now()`, changing the computer's clock does not change the remaining time. In background tabs and while the device sleeps, timers behave the way the browser or Node makes them behave. SuperTimeout cannot make them fire on time there.
 
 These read-only properties are also available on both timer types:
 * `status`: `"running"`, `"paused"`, `"cleared"`, or `"completed"`.

@@ -22,6 +22,10 @@
   const MAX_DELAY_MS = 2147483647; // 32-bit signed int limit used by native setTimeout/setInterval
   const activeTimers = new Set();
 
+  // Monotonic clock, so changing the system clock does not move remaining times.
+  const perf = global.performance;
+  const now = perf && typeof perf.now === "function" ? () => perf.now() : () => Date.now();
+
   // Module-private symbols so SuperTimer and its subclasses share hooks without exposing public methods.
   const kStart = Symbol("start");
   const kSchedule = Symbol("schedule");
@@ -79,8 +83,8 @@
         return 0;
       }
       if (this.#status === "running") {
-        const elapsedTime = Date.now() - this.#startTime;
-        return Math.max(0, Math.min(this.#delay, this.#remainingTime - elapsedTime));
+        const elapsedTime = now() - this.#startTime;
+        return Math.ceil(Math.max(0, Math.min(this.#delay, this.#remainingTime - elapsedTime)));
       }
       return this.#remainingTime;
     }
@@ -91,7 +95,7 @@
       }
       this.#token += 1;
       this.#status = "running";
-      this.#startTime = Date.now();
+      this.#startTime = now();
       activeTimers.add(this);
       this[kSchedule](false, this.#token, this.#remainingTime);
     }
@@ -128,7 +132,7 @@
       if (this.#status === "running" && this.#token === token) {
         this.#token += 1;
         this.#remainingTime = this.#delay;
-        this.#startTime = Date.now();
+        this.#startTime = now();
         this[kSchedule](false, this.#token, this.#delay);
       }
     }
@@ -151,7 +155,7 @@
 
       this.#token += 1;
       this.#status = "running";
-      this.#startTime = Date.now();
+      this.#startTime = now();
       this[kSchedule](true, this.#token, this.#remainingTime);
     }
 
@@ -240,7 +244,7 @@
         if (!this[kIsActiveToken](token)) {
           return;
         }
-        const tickStartTime = Date.now();
+        const tickStartTime = now();
         try {
           this[kInvokeCallback]();
         } finally {

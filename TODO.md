@@ -84,9 +84,10 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
   - Native timers accept extra args and a `this` binding via `.bind`. Decide and document. Commercial APIs usually accept rest args or an options object, not silent differences.
   - Done (2026-12-20): extra constructor arguments go to the callback on every call, and `this` stays the timer (decision logged in `DESIGN_AND_DECISIONS.md`; documented in the README; covered by three tests).
 
-- [ ] **Clock source**
+- [x] **Clock source**
   - `Date.now()` desyncs from throttled timers in background tabs.
   - Evaluate `performance.now()` for elapsed math. Document that hidden-tab behavior follows the browser, not wall-clock promises.
+  - Done (2026-12-20): elapsed math uses `performance.now()`, with `Date.now()` as the fallback. `remainingTime` is rounded up to a whole number. The README says background-tab and sleep behavior follow the browser or Node. Three new tests cover system-clock jumps, fractional clock values, and the fallback.
 
 - [ ] **What “app freeze” actually means**
   - README already says native timeouts, media, and CSS keep running. For commercial quality, either:
@@ -198,6 +199,6 @@ Without this section, the bug fixes will regress.
 3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter. *(done)*
 4. Package, license, types, changelog, local demos. *(license, changelog, local demos done; package and types open)*
 5. README + CI.
-6. Groups/namespaces, clock source, freeze helper — only if the product still needs them.
+6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done)*
 
 Until sections 1–4 are done, do not describe this as production-ready.
