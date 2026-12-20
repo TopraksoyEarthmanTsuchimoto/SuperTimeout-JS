@@ -152,7 +152,7 @@ Without this section, the bug fixes will regress.
 
 - [x] **CI**
   - Run tests on pull requests (GitHub Actions). Lint if you add a linter.
-  - Done (2026-12-20): `.github/workflows/test.yml` runs `node --test test/` on Node 22, 24, and 26 for every push and pull request. No linter yet. It tests Node only, not browsers.
+  - Done (2026-12-20): `.github/workflows/test.yml` runs `node --test test/` on Node 22, 24, and 26 for every push and pull request, or by hand (**Run workflow**). GitHub Actions must be enabled in the repository settings. No linter yet. It tests Node only, not browsers.
 
 - [ ] **Compatibility & environment check**
   - Verify the shipped library uses no DOM globals (`window`, `document`), runs in both Node and browsers, and stays within the `DESIGN_AND_DECISIONS.md` floor (Chrome 96 / Firefox 115).

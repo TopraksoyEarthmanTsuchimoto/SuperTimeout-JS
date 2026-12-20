@@ -1,9 +1,10 @@
-# Runs the automated tests on every push and pull request.
+# Runs the automated tests on every push and pull request, or by hand from the Actions tab.
 name: Tests
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

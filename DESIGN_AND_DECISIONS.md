@@ -157,7 +157,7 @@ Record each accepted choice here so later work does not re-litigate it.
 
 ### 2026-12-20 — Run the tests in GitHub Actions on Node 22, 24, and 26
 
-- **Choice:** One workflow, `.github/workflows/test.yml`, runs `node --test test/` on every push and pull request, on the supported Node release lines 22, 24, and 26. It needs no `package.json` or npm install, and it gets read-only repository permissions.
+- **Choice:** One workflow, `.github/workflows/test.yml`, runs `node --test test/` on every push and pull request, on the supported Node release lines 22, 24, and 26. It can also be started by hand with **Run workflow** on the Actions tab (`workflow_dispatch`). It needs no `package.json` or npm install, and it gets read-only repository permissions.
 - **Alternatives considered:**
   - Testing only on the newest Node.
   - Running only on pull requests.
