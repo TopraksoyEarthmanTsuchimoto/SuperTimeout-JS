@@ -1,6 +1,6 @@
 # Timer groups design — discussion brief
 
-**Status:** Open discussion, started 2026-12-20. Question 1 (the pause model, its details, and `pausedBy`) is **decided**: see below and `DESIGN_AND_DECISIONS.md`. Question 2 is decided too. All design questions are settled. The 2.0.0 part (the timer's own hold, the global hold, the lasting global pause, `ignoreGlobalPause`, and `getPausedBy()` with an empty `groups` list) was built on 2026-12-20. Groups and pausables are not built and still need a go-ahead.
+**Status:** Discussion closed. It started 2026-12-20, and every question below is now decided. Question 1 (the pause model, its details, and `pausedBy`) is **decided**: see below and `DESIGN_AND_DECISIONS.md`. Question 2 is decided too. All design questions are settled. The 2.0.0 part (the timer's own hold, the global hold, the lasting global pause, `ignoreGlobalPause`, and `getPausedBy()` with an empty `groups` list) was built on 2026-12-20. Groups and pausables are not built and still need a go-ahead.
 
 This file is for handing the timer-groups design discussion to another agent or person. It is self-contained. Read it together with the files listed under [Sources](#sources).
 
@@ -49,10 +49,10 @@ All of these are logged in `DESIGN_AND_DECISIONS.md`.
 
 - **Browser floor:** Windows 7 and Android 6.0, meaning Chrome 96 / Samsung Internet 17, Chrome 106 / Edge 109, and Firefox 115. Internet Explorer is out of scope. Anything newer needs a compatibility briefing first. `#` private fields and methods, `WeakRef` (Chrome 84 / Firefox 79), and `AggregateError` (Chrome 85 / Firefox 79) are within the floor.
 - **The core library stays DOM-free and runs in Node.** It must not use `window`, `document`, or other DOM APIs.
-- **No trailing options object in the constructor.** Extra constructor arguments go to the callback, so the plan's `new SuperTimeout(fn, 5000, { group })` would pass `{ group }` to the callback. One way around it: `createStopped()`, then add the timer to the group, then `start()`.
+- **No trailing options object in the constructor.** Extra constructor arguments go to the callback, so the plan's `new SuperTimeout(fn, 5000, { group })` would pass `{ group }` to the callback. One way around it: `createStopped()`, then add the timer to the group, then `start()`. *(Later decided: `group.add()` works on running timers too, so `createStopped()` is optional; see Question 2, item 1.)*
 - **Pausables are part of the groups design.** Any object with `pause()` and `resume()` (a game loop, and later media or CSS animations through an optional DOM add-on) can join the global pause and groups. The core tracks pause sources for them with the same rule as for timers: it calls `pause()` when the first source pauses the object and `resume()` when the last one lets go. Settle one pause model for timers and pausables, then build pausables and groups together. The DOM add-on comes after packaging, as a separate optional file.
 - **Additive changes are preferred.** Renames keep the old names as aliases.
-- **Globals:** do not change how globals are exposed until packaging is approved. Adding `SuperTimerGroup` and a global-pausables function needs an explicit yes.
+- **Globals:** do not change how globals are exposed until packaging is approved. Adding `SuperTimerGroup` and a global-pausables function needs an explicit yes. *(Given 2026-12-20 for `SuperTimerGroup`, `addSuperPausable`, and `removeSuperPausable`; see Question 2, item 11.)*
 
 ---
 
@@ -80,7 +80,7 @@ When several sources pause the same timer or pausable, who may resume it?
 
 **B. Holds for the global pause and groups; a direct `timer.resume()` overrides all.** The global pause and groups are holds, and `timer.pause()` adds one too. But `timer.resume()` clears every hold, as a manual override.
 
-**C. Last call wins (today).** Groups just call `pause()` / `resume()` on their members.
+**C. Last call wins (the behavior before the hold model).** Groups just call `pause()` / `resume()` on their members.
 
 | | A | B | C |
 |---|---|---|---|
@@ -91,7 +91,7 @@ When several sources pause the same timer or pausable, who may resume it?
 | Existing behavior that changes | Both examples above | Only the widget example | None |
 | Existing tests that change | One: “pausing an already-paused timer is harmless for timeouts and intervals” (both its timeout and its interval half call `.resume()` after `pauseAllSuperTimers()`) | None | None |
 
-A correction to the earlier chat: it said option A changes “two existing tests.” It is one test, with two halves.
+A correction to the earlier chat: it said option A changes “two existing tests.” It is one test, with two halves. *(Corrected again when option A was built: three tests changed, as recorded in the pause-model entry of `DESIGN_AND_DECISIONS.md`. Besides the one above, the pause-all / alias test lost its snapshot-safety check, and the DOM-globals scan had to skip the snapshot key `self:`.)*
 
 ### Why decide before 2.0.0 ships, even if groups come later
 
@@ -103,7 +103,7 @@ It is one rule for everything. It also fixes a problem that exists today without
 
 ---
 
-## Question 1b: open details of the decided model
+## Question 1b: details of the decided model
 
 All items are decided; item 8 (`pausedBy`) is detailed in Question 1c.
 
@@ -115,7 +115,7 @@ All items are decided; item 8 (`pausedBy`) is detailed in Question 1c.
 6. **Bad options.** — **Decided:** unknown keys and non-boolean values throw an error, so a misspelled escape hatch does not fail silently.
 7. **Groups and pausables.** — **Decided:** no `ignoreGlobalPause` for `group.resume()` or for pausables in the first version; add later if needed.
 8. **Seeing why a timer is paused (`pausedBy`).** — **Decided:** see [Question 1c](#question-1c-pausedby).
-9. **When to build the hold model.** — **Decided:** the timer's own hold, the global hold, and the exception go into 2.0.0 before release, and groups and pausables come later on top. Implementation still needs its own go-ahead.
+9. **When to build the hold model.** — **Decided:** the timer's own hold, the global hold, and the exception go into 2.0.0 before release, and groups and pausables come later on top. *(The 2.0.0 part was built on 2026-12-20. Groups and pausables still need their own go-ahead.)*
 
 All decided items are logged in the pause-model entry of `DESIGN_AND_DECISIONS.md`.
 
@@ -188,5 +188,5 @@ These defaults assume option A, which is now decided. Items 1–5, 9, and 12 are
 - `TIMER_GROUPS_PLAN.md` — the original proposal, now with a “Pausables” section and the constructor-conflict note.
 - `DESIGN_AND_DECISIONS.md` — the compatibility floor, and the 2026-12-20 entries “Extra callback arguments, with `this` as the timer,” “Keep auto-start, add `createStopped()` and `start()`,” “Pause only our own timers; freezing more comes through DOM-free pausables, then an optional add-on,” and “Pause model: independent holds, with an explicit global-pause exception.”
 - `AGENTS.md` — rules for agents working in this repository.
-- `supertimeout.js` — current source. `pause()`, `resume()`, `pauseAllSuperTimers()`, and `resumeAllSuperTimers()` show today's “last call wins” behavior.
-- `test/supertimeout.test.js` — current tests (45, all passing on Node 22, 24, and 26).
+- `supertimeout.js` — current source, with the independent holds (the timer's own hold, the global hold, and the `ignoreGlobalPause` exception) and `getPausedBy()`. Groups and pausables are not in it yet.
+- `test/supertimeout.test.js` — current tests (51 as of 2026-12-21, all passing on Node 22, 24, and 26).

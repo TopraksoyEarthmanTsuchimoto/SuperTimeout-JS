@@ -125,7 +125,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - Callers that read `listOfAllTickingSuperTimers`, used the `_` methods, or relied on `instanceof SuperTimeout` for intervals must migrate.
   - The version header in `supertimeout.js` reads `2.0.0-dev` until release, then `2.0.0` (confirmed in chat 2026-12-20).
   - Each script load still creates its own private registry (see `BUG_HUNT_FINDINGS.md`). That is to be settled with packaging. *(Settled for the script-tag file by the next entry.)*
-  - Auto-start, callback arguments / `this`, and clock source are **not** decided by this entry. *(Callback arguments / `this` and clock source were decided by later entries.)*
+  - Auto-start, callback arguments / `this`, and clock source are **not** decided by this entry. *(Callback arguments / `this`, clock source, and auto-start were decided by later entries.)*
 
 ### 2026-12-20 — When the script loads twice, the first copy wins
 
@@ -202,7 +202,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - Idle timers are not active: pause-all, resume-all, and `getActiveSuperTimerCount()` ignore them. `pause()` and `resume()` do nothing to them. `clear()` cancels them and `restart()` starts them.
   - `start()` starts an idle timer and does nothing in any other status.
   - `start()`, `pause()`, and `resume()` return `true` if they acted and `false` if they did nothing. `clear()` and `restart()` always act and still return nothing.
-  - `start()` prints one `console.warn` per timer when the call is probably a mistake: the timer is running or paused because `new` started it, or it has completed or been cleared (the message points to `createStopped()` or `restart()`). *(Wording refined and confirmed in chat, 2026-12-20: every message reads “`X.start() was ignored: …`”. For a timer `new` started, it says “new already started this timer,” then whether it is running or which holds pause it, and the call that releases each: “its own pause()” / “resume() releases its own pause”, “the global pause” / “resumeAllSuperTimers() ends the global pause”. So a timer created during a global pause is not described as if it had run. Completed or cleared: “this timer has completed / been cleared. Use restart() to run it again.”)* A repeated `start()` on a timer started by `start()` or `restart()` stays silent. `pause()` and `resume()` never warn, because pause-all and resume-all call them on timers already in that state.
+  - `start()` prints one `console.warn` per timer when the call is probably a mistake: the timer is running or paused because `new` started it, or it has completed or been cleared (the message points to `createStopped()` or `restart()`). *(Wording refined and confirmed in chat, 2026-12-20: every message reads “`X.start() was ignored: …`”. For a timer `new` started, it says “new already started this timer,” then whether it is running or which holds pause it, and the call that releases each: “its own pause()” / “resume() releases its own pause”, “the global pause” / “resumeAllSuperTimers() ends the global pause”. So a timer created during a global pause is not described as if it had run. Completed or cleared: “this timer has completed / been cleared. Use restart() to run it again.”)* A repeated `start()` on a timer started by `start()` or `restart()` stays silent. `pause()` and `resume()` never warn, because pause-all and resume-all call them on timers already in that state. *(Since the hold model was built, pause-all and resume-all no longer call the public `pause()` / `resume()`. The rule stands: pausing or resuming twice stays harmless and silent.)*
 - **Alternatives considered:**
   - Keeping auto-start only and documenting `clear()` then `restart()` as the way to start later.
   - A trailing options object: ruled out, because extra constructor arguments go to the callback.
@@ -214,7 +214,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** An app can set a timer up early and start it later without the next resume-all starting it by accident.
 - **Consequence:**
   - `"idle"` is now a visible status.
-  - `TIMER_GROUPS_PLAN.md`'s `{ group }` constructor argument conflicts with the extra-arguments decision. `createStopped()`, then joining a group, then `start()`, is one way out, to settle when groups are taken up.
+  - `TIMER_GROUPS_PLAN.md`'s `{ group }` constructor argument conflicts with the extra-arguments decision. `createStopped()`, then joining a group, then `start()`, is one way out, to settle when groups are taken up. *(Settled in “Timer groups: membership and lifecycle rules”: the `{ group }` option is dropped, and `group.add()` works on running timers too.)*
 
 ### 2026-12-20 — Pause only our own timers; freezing more comes through DOM-free pausables, then an optional add-on
 
@@ -249,8 +249,8 @@ Record each accepted choice here so later work does not re-litigate it.
   - **Build order:** the timer's own hold, the global hold, and the exception go into 2.0.0 before release. Groups and pausables come later, on top, and need their own go-ahead.
 - **Alternatives considered:**
   - Holds for the global pause and groups, but a plain `timer.resume()` overriding every hold.
-  - A global pause that only pauses the timers existing at that moment (today's behavior), so timers created afterwards run.
-  - “Last call wins”: any pause pauses and any resume resumes. This is the behavior of 1.0 and of 2.0.0-dev so far.
+  - A global pause that only pauses the timers existing at that moment (the behavior at the time), so timers created afterwards run.
+  - “Last call wins”: any pause pauses and any resume resumes. This was the behavior of 1.0 and of 2.0.0-dev until the hold model was built.
 - **Compatibility impact:** None within the floor. Behavior change for callers:
   - A timer paused by its own `pause()` stays paused through `resumeAllSuperTimers()`.
   - A plain `timer.resume()` no longer cancels a global pause.
@@ -259,7 +259,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:**
   - Implemented on 2026-12-20 for 2.0.0-dev (the timer's own hold, the global hold, the lasting global pause, and the exception), before release, so no further major version is needed.
   - Three existing tests changed when it was built: “pausing an already-paused timer is harmless for timeouts and intervals” (a plain `resume()` no longer ends the global pause), the pause-all / alias test (it no longer checks snapshot safety by replacing a timer's public `resume()`, which resume-all no longer calls), and the DOM-globals scan (so the snapshot key `self:` is not taken for the global `self`). Earlier notes said only one test would change.
-  - What holds a timer is shown by `pausedBy` (next entry). The smaller groups decisions are still open in `TIMER_GROUPS_DESIGN_DISCUSSION.md`.
+  - What holds a timer is shown by `pausedBy` (next entry). The smaller groups decisions are still open in `TIMER_GROUPS_DESIGN_DISCUSSION.md`. *(All of them were settled later; see the three “Timer groups” entries below.)*
 
 ### 2026-12-20 — `pausedBy`: a frozen snapshot that names groups, with `group.has()`
 

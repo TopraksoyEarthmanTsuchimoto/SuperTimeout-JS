@@ -148,9 +148,10 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 
 ### Plans and review records
 
-- [TIMER_GROUPS_PLAN.md](TIMER_GROUPS_PLAN.md) — proposed timer-groups API and implementation plan; not approval to implement.
-- [TIMER_GROUPS_DESIGN_DISCUSSION.md](TIMER_GROUPS_DESIGN_DISCUSSION.md) — self-contained brief of the open timer-groups design discussion (pause model, options, proposed defaults); discussion only.
-- [BUG_HUNT_FINDINGS.md](BUG_HUNT_FINDINGS.md) — static-review risks and findings.
+- [TIMER_GROUPS_PLAN.md](TIMER_GROUPS_PLAN.md) — original timer-groups proposal and implementation plan, partly superseded by the logged groups decisions; not approval to implement.
+- [TIMER_GROUPS_DESIGN_DISCUSSION.md](TIMER_GROUPS_DESIGN_DISCUSSION.md) — self-contained record of the closed timer-groups design discussion (pause model, options, the decisions made); discussion only.
+- [INTERVAL_TICK_FIX_PROPOSAL.md](INTERVAL_TICK_FIX_PROPOSAL.md) — the approved and applied fix for pausing inside a `SuperInterval` tick, with its measurements and the conditions it was approved under.
+- [BUG_HUNT_FINDINGS.md](BUG_HUNT_FINDINGS.md) — review risks and findings, with their measurements and status.
 
 ### Source, tests, and examples
 

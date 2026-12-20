@@ -30,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 - `SuperTimeout` now marks `"completed"` and delists before invoking its callback, so `this.restart()` inside the completion callback re-enlists properly.
-- Added `try ... finally` around `SuperInterval` callbacks so throwing callbacks do not corrupt `startTime` or skip interval rescheduling. A throw stops only that tick; the interval keeps ticking, like native `setInterval`.
+- A throwing `SuperInterval` callback no longer corrupts `startTime` or skips interval rescheduling, because each period's timing and the native interval are set up before the callback runs. A throw stops only that tick; the interval keeps ticking, like native `setInterval`.
 - Guarded `SuperInterval` catch-up `resume()` and steady ticks with a generation token so calling `pause()`, `clear()`, or `restart()` inside a callback is respected.
 - Clamped `remainingTime` to `[0, delay]` on `pause()` to avoid negative delays after tab throttling or GC pauses. A paused timer with `0` left fires on the next macrotask after `resume()`.
 - `SuperInterval` now starts each period when a tick begins, not when its callback finishes. This matches how native `setInterval` times the next tick in Node, Chrome, Edge, and Firefox. After a slow callback, `remainingTime` no longer reports a full period, and pausing at that moment no longer pushes the next tick back by the callback's running time.

@@ -97,7 +97,8 @@ A `true` does not always mean the timer is now running, because another pause ma
 Calling `.start()` on a timer that `new` already started, or on one that has completed or been cleared, is usually a mistake, so it also prints one warning (`console.warn`) for that timer. The warning says what is holding the timer and which call would release it, for example:
 ```
 SuperTimeout.start() was ignored: new already started this timer, and it is paused by the global pause (resumeAllSuperTimers() ends the global pause). Use SuperTimeout.createStopped() for a timer that waits for start().
-``` Calling `.start()` again on a timer you started with `.start()` or `.restart()` stays silent. `.pause()` and `.resume()` never warn, so pausing or resuming twice is harmless.
+```
+Calling `.start()` again on a timer you started with `.start()` or `.restart()` stays silent. `.pause()` and `.resume()` never warn, so pausing or resuming twice is harmless.
 ## Properties
 `remainingTime` gives the timer's remaining time in milliseconds. It is a whole number, rounded up. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
 

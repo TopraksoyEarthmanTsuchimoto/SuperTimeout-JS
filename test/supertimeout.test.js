@@ -370,7 +370,7 @@ test("SuperTimeout restart inside completion callback remains pause-all controll
   assert.equal(getActiveSuperTimerCount(), 0);
 });
 
-test("SuperTimeout throwing callback does not leak in global list", (t) => {
+test("SuperTimeout throwing callback does not stay in the active registry", (t) => {
   const { SuperTimeout, getActiveSuperTimerCount } = loadLibrary(t);
 
   const timer = new SuperTimeout(() => {

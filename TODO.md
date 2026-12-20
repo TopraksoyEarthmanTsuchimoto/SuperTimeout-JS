@@ -52,7 +52,7 @@ These are real state-machine bugs. The library is not reliable until they are go
 
 ## 2. API and design (commercial contract)
 
-The current surface is a pair of classes plus two globals. That is fine as a v1 shape, but the contract has to be explicit and hard to misuse.
+The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 shape, but the contract has to be explicit and hard to misuse.
 
 - [x] **Stop overloading inheritance**
   - SuperInterval extends SuperTimeout mainly to reuse `_reset` / `restart` / `clear` / the global list. Parent fields exist only to dodge `super()` bugs.
@@ -66,13 +66,13 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
   - Today construction starts the timer immediately. That matches native `setTimeout`, but makes tests and “create then pause” awkward.
   - Keep auto-start for compatibility, or add an option. Do not leave it implicit in comments only.
   - Done (2026-12-20): `new` still starts at once. `SuperTimeout.createStopped()` / `SuperInterval.createStopped()` make an idle timer that waits for the new `start()`. `start()`, `pause()`, and `resume()` return `true` / `false`, and `start()` warns once per timer on probable mistakes (decision logged in `DESIGN_AND_DECISIONS.md`; 11 new tests).
-  - Note for groups: `TIMER_GROUPS_PLAN.md` proposes `new SuperTimeout(fn, 5000, { group })`, which the extra-arguments decision rules out, because that object would go to the callback. `createStopped()`, then adding the timer to its group, then `start()`, is one way out. Settle it when groups are taken up.
+  - Note for groups: `TIMER_GROUPS_PLAN.md` proposes `new SuperTimeout(fn, 5000, { group })`, which the extra-arguments decision rules out, because that object would go to the callback. `createStopped()`, then adding the timer to its group, then `start()`, is one way out. Settled (2026-12-20, `DESIGN_AND_DECISIONS.md`, “Timer groups: membership and lifecycle rules”): the `{ group }` option is dropped, and `group.add()` works on running timers too, so `createStopped()` is optional.
 
 - [x] **Registry should not be a public `var`**
   - `listOfAllTickingSuperTimers` was a global array. Two copies of the 1.0 script threw. Any widget on the page could pause every other widget’s timers. Callers (and the demos) poked the array directly.
   - Fix: hide the registry. Export `pauseAll` / `resumeAll` (name them consistently). If inspection is needed, export a read-only snapshot or a `size` getter — not a mutable array.
-  - Done: private `Set` plus `getActiveSuperTimerCount()`. Loading the script twice no longer throws. Instead, each copy now keeps its own registry; see the High finding in `BUG_HUNT_FINDINGS.md` (to settle with packaging).
-  - Consider **groups / namespaces** so an app can pause “lesson timers” without pausing unrelated SuperTimers on the same page. Proposed design: `TIMER_GROUPS_PLAN.md` (not approved).
+  - Done: private `Set` plus `getActiveSuperTimerCount()`. Loading the script twice no longer throws, and the first loaded copy is kept, so every timer stays in one registry (see the High finding in `BUG_HUNT_FINDINGS.md`; mixing an ESM copy with a script copy is left to packaging).
+  - Consider **groups / namespaces** so an app can pause “lesson timers” without pausing unrelated SuperTimers on the same page. The design is settled (`DESIGN_AND_DECISIONS.md`, the three “Timer groups” entries; background in `TIMER_GROUPS_PLAN.md` and `TIMER_GROUPS_DESIGN_DISCUSSION.md`). Building it is not approved yet.
 
 - [x] **`pauseAll` / `unpauseAll` naming**
   - `unpause` vs instance `.resume()` is inconsistent. Pick one verb (`pause` / `resume`) and use it everywhere.
@@ -206,7 +206,7 @@ Without this section, the bug fixes will regress.
 2. Tests for those paths so they cannot regress. *(done)*
 3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter. *(done)*
 4. Package, license, types, changelog, local demos. *(license, changelog, local demos done; package and types open)*
-5. README + CI.
-6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done)*
+5. README + CI. *(CI done; README product page open)*
+6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done; groups and pausables designed, with the timers' own and global holds built, but groups not built; freeze helper waits for pausables and packaging)*
 
 Until sections 1–4 are done, do not describe this as production-ready.

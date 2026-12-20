@@ -1,6 +1,6 @@
 # Bug Hunt Findings
 
-Read-only review recorded on 2026-12-20. These are potential future mishaps identified by static inspection; they have not been independently reproduced by running tests. Each finding notes its current status and where it is tracked.
+Read-only review recorded on 2026-12-20. These began as potential future mishaps identified by static inspection. Several were later measured, fixed, and covered by tests; each finding notes its current status and where it is tracked.
 
 ## Findings
 
@@ -24,7 +24,7 @@ Status: Resolved on 2026-12-20. `myClearFunction()` now checks `status === "comp
 
 After each interval callback, the library resets its elapsed-time baseline to the callback's completion time. The native interval continues on its own schedule. If a callback takes as long as, or longer than, the interval delay, the next tick may be due soon after the callback returns while `remainingTime` reports nearly a full period. Pausing and resuming at that point can delay the next tick further.
 
-Relevant code: `supertimeout.js`, `kOnTickFinally()` and the steady `setInterval()` callback.
+Relevant code: `supertimeout.js`, `[kBeginTick]()` (formerly `kOnTickFinally()`) and the steady `setInterval()` callback.
 
 Status: Confirmed by measurement, then resolved on 2026-12-20. Node 26.15, headless Chrome 159, headless Edge 159 and headless Firefox 162 all measure the next native tick from when the callback **starts**. Before the fix, with a 100 ms interval:
 
@@ -33,9 +33,9 @@ Status: Confirmed by measurement, then resolved on 2026-12-20. Node 26.15, headl
 | 80 ms | 100 ms | about 20 ms |
 | 150 ms | 100 ms | 0 ms (tick due right away) |
 
-Fix: `SuperInterval` now records the period start when a tick begins (`kOnTickFinally()` receives the tick's start time). Rerunning the same check in all four engines, `remainingTime` right after a slow tick is within about 2 ms of the real time to the next tick (20 ms after an 80 ms callback, 0 ms after a 150 ms one). The test “SuperInterval remainingTime after a slow callback counts from when the tick started” covers it.
+Fix: `SuperInterval` now records the period start when a tick begins (`kOnTickFinally()` received the tick's start time; since 2026-12-21 the hook is `[kBeginTick]()` and runs before the callback). Rerunning the same check in all four engines, `remainingTime` right after a slow tick is within about 2 ms of the real time to the next tick (20 ms after an 80 ms callback, 0 ms after a 150 ms one). The test “SuperInterval remainingTime after a slow callback counts from when the tick started” covers it.
 
-Remaining cases, not fixed and not yet tracked in `TODO.md`:
+Remaining cases (the first is still open and not yet tracked in `TODO.md`; the second is resolved):
 
 - **A tick that fires late.** For example, it runs right after an over-long callback. The engines then disagree on how to time the following tick. Node and Firefox time it `delay` ms from the late tick, which matches the library. Chrome and Edge keep the original 100 ms grid, so the following tick comes sooner (measured about 34–64 ms instead of 100 ms). In Chromium, `remainingTime` right after a late tick can therefore overestimate by up to the lateness. Only a library-managed schedule, such as chained `setTimeout`s instead of `setInterval`, would make this the same in every engine. That is a design choice to decide.
 - **The catch-up tick after `resume()`.** The library starts a fresh native interval when the catch-up callback finishes, so a slow catch-up callback shifts every later tick by its running time. `remainingTime` stays accurate there, but the schedule differs from an interval that was never paused. **Resolved on 2026-12-21:** the native interval now starts when the catch-up tick begins, before its callback (see the next finding). The test “a slow catch-up callback does not shift the ticks after it” covers it.
@@ -80,4 +80,4 @@ Status: Resolved on 2026-12-20. Elapsed time now comes from `performance.now()`,
 
 ## Review scope
 
-This record came from static inspection. No files other than this findings record were changed, and the test suite was not run. Status lines were added on 2026-12-20 during a documentation sync. The current suite passes but does not cover these findings.
+This record came from static inspection. No files other than this findings record were changed, and the test suite was not run. Status lines were added on 2026-12-20 during a documentation sync, and updated as findings were fixed. The resolved findings are now covered by tests: loading the script twice, slow interval callbacks, system-clock changes, pausing inside an interval tick, and the slow catch-up callback. The late-tick case is not covered.

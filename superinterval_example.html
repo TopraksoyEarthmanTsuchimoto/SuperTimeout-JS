@@ -99,7 +99,7 @@ function myClearFunction() {
   bar3.style.opacity = "0.1";
 }
 function myRestartFunction() {
-	display0.innerHTML = "Timer #3 has started ticking";
+	display0.innerHTML = "Restarting timer #3 ...";
 	display3.innerHTML = "Timer 3 - lap »»» " + 0; c = 1;
 	display4.innerHTML = " &nbsp ";
   bar3.classList.remove("playAnimation");
@@ -107,6 +107,7 @@ function myRestartFunction() {
   requestAnimationFrame(()=>{requestAnimationFrame(goGoGo);});
   function goGoGo() {
     timerThree.restart();
+    display0.innerHTML = timerThree.isPaused ? "Timer #3 has restarted and waits for RESUME" : "Timer #3 has started ticking";
     bar3.style.opacity = "1";
     // During a global pause the restarted timer starts paused, so its bar must wait too.
     bar3.classList.add("playAnimation"); bar3.style.animationPlayState = timerThree.isPaused ? "paused" : "running";
