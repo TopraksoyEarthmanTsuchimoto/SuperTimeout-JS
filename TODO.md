@@ -82,8 +82,9 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
   - Keep the throw (safer) but show a safe pattern in the README (`timer?.clear()`). Do not surprise commercial users.
   - Done: the README Warning section shows `?.` with an explanation, its limits, and an `if` fallback for older browsers. The library still throws.
 
-- [ ] **Callback `this` and extra arguments**
+- [x] **Callback `this` and extra arguments**
   - Native timers accept extra args and a `this` binding via `.bind`. Decide and document. Commercial APIs usually accept rest args or an options object, not silent differences.
+  - Done (2026-12-20): extra constructor arguments go to the callback on every call, and `this` stays the timer (decision logged in `DESIGN_AND_DECISIONS.md`; documented in the README; covered by three tests).
 
 - [ ] **Clock source**
   - `Date.now()` desyncs from throttled timers in background tabs.
@@ -102,7 +103,7 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
 A script tag on GitHub Pages is not a product.
 
 - [x] **Choose a license and restore a `LICENSE` file**
-  - The header used to say “To be decided,” and the old license file had been deleted. Nobody could legally depend on this until it was settled.
+  - The header used to say “To be decided,” and there was no `LICENSE` file. Nobody could legally depend on this until it was settled.
   - Done: Community Source-Available License (see `DESIGN_AND_DECISIONS.md`, 2026-12-20).
 
 - [ ] **Ship as a real package**
@@ -115,17 +116,19 @@ A script tag on GitHub Pages is not a product.
 
 - [x] **Semantic versioning and `CHANGELOG.md`**
   - Current code is “version 1.0” in a comment. Start real semver. Breaking API changes (registry hidden, `unpause` renamed, getter for remaining time) belong in a documented major.
-  - Done: `CHANGELOG.md` targets 2.0.0 (decision logged 2026-12-20). The `supertimeout.js` header says `2.0.0-dev` until release; change it to `2.0.0` when releasing.
+  - Done: `CHANGELOG.md` targets 2.0.0 (decision logged 2026-12-20). The `supertimeout.js` header comment and its `VERSION` constant both say `2.0.0-dev` until release; change both to `2.0.0` when releasing.
 
 - [ ] **CDN / install story**
   - Replace the README's moving `@main` CDN URL with a version-pinned URL for each stable release (jsDelivr npm or a Git tag).
   - Document each release's API and supported browsers alongside its install instructions.
   - Demos now load the local `./supertimeout.js` (updated `supertimeout_example.html` and `superinterval_example.html`); switch to `dist/` if/when a build step is added.
+  - Progress (2026-12-20): the README no longer offers a CDN link, warns against `@main`, says a version-pinned link comes with the 2.0.0 release, and has an “Upgrading from 1.0” section. Still to do at release: tag `v2.0.0`, add the `@v2.0.0` CDN link, and drop the in-development version note.
 
 - [ ] **Do not leak internals on `globalThis` in the module build**
   - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers`, and `getActiveSuperTimerCount` to `globalThis`.
   - ESM build must export them and must not write to `globalThis` at all.
   - Decide here how two loaded copies share (or refuse to share) one registry; see the High finding in `BUG_HUNT_FINDINGS.md`.
+  - Progress (2026-12-20): the script-tag file now keeps the first loaded copy (decision logged in `DESIGN_AND_DECISIONS.md`). Still open: how an ESM copy and a script copy on the same page should share timers.
 
 ---
 
@@ -147,8 +150,9 @@ Without this section, the bug fixes will regress.
   - pause-all / resume-all only affect live instances
   - two pause/resume cycles on the same interval (catch-up timeout then real interval)
 
-- [ ] **CI**
+- [x] **CI**
   - Run tests on pull requests (GitHub Actions). Lint if you add a linter.
+  - Done (2026-12-20): `.github/workflows/test.yml` runs `node --test test/` on Node 22, 24, and 26 for every push and pull request. No linter yet. It tests Node only, not browsers.
 
 - [ ] **Compatibility & environment check**
   - Verify the shipped library uses no DOM globals (`window`, `document`), runs in both Node and browsers, and stays within the `DESIGN_AND_DECISIONS.md` floor (Chrome 96 / Firefox 115).

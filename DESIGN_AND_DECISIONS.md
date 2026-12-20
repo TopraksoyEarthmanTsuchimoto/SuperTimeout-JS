@@ -126,8 +126,44 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:**
   - Callers that read `listOfAllTickingSuperTimers`, used the `_` methods, or relied on `instanceof SuperTimeout` for intervals must migrate.
   - The version header in `supertimeout.js` reads `2.0.0-dev` until release, then `2.0.0` (confirmed in chat 2026-12-20).
-  - Each script load still creates its own private registry (see `BUG_HUNT_FINDINGS.md`). That is to be settled with packaging.
+  - Each script load still creates its own private registry (see `BUG_HUNT_FINDINGS.md`). That is to be settled with packaging. *(Settled for the script-tag file by the next entry.)*
   - Auto-start, callback arguments / `this`, and clock source are **not** decided by this entry.
+
+### 2026-12-20 — When the script loads twice, the first copy wins
+
+- **Choice:** `supertimeout.js` marks `globalThis` with a hidden, read-only `Symbol.for("SuperTimeout-JS")` property holding `{ version }`. If a later copy finds that marker, it returns without creating a registry or touching any globals, so the page keeps the first copy's classes, functions, and single registry. If the versions differ, the later copy prints one `console.warn` naming both. It only does so when `console.warn` exists.
+- **Alternatives considered:**
+  - A shared registry on `globalThis` used by every copy's classes.
+  - Leaving the behavior as it was and documenting “load the library only once.”
+- **Compatibility impact:** None within the floor. `Symbol.for`, `Object.defineProperty`, and `Object.freeze` are far older than Chrome 96 / Firefox 115.
+- **Why:** Loading a second copy used to replace the globals silently and split timers across two registries, so `pauseAllSuperTimers()` missed timers created earlier. Keeping the first copy is the smallest change that removes the silent failure without committing packaging to anything.
+- **Consequence:**
+  - This is an approved exception to “do not change how globals are exposed until packaging is approved.”
+  - When versions differ, the page silently keeps the first one, apart from the console warning, even if that is the older one.
+  - `supertimeout.js` now has a `VERSION` constant next to the header comment, and both must be updated at each release.
+  - The future ESM build must not write to `globalThis`, so how an ESM copy and a script copy share timers is still open and belongs to packaging.
+
+### 2026-12-20 — Extra callback arguments, with `this` as the timer
+
+- **Choice:** `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)` pass the extra arguments to the callback, like native `setTimeout` / `setInterval`. The same values (same object references) are passed on every call: after `restart()`, on every interval tick, and on the catch-up tick after `resume()`. Inside the callback, `this` stays the timer instance.
+- **Alternatives considered:**
+  - An options object instead of rest arguments.
+  - Matching native `this` instead of binding the timer.
+- **Compatibility impact:** None within the floor. Rest parameters and `Function.prototype.apply` are far older than Chrome 96 / Firefox 115. The change is additive: callers that pass no extra arguments see no difference, and 1.0 code that passed extra arguments had them silently ignored.
+- **Why:** The README presents `SuperTimeout` as a drop-in for `setTimeout`, so converted code like `setTimeout(fn, ms, a, b)` should not silently lose its arguments. Keeping `this` as the timer preserves the documented `this.restart()` pattern.
+- **Consequence:**
+  - `this` differs from native timers. The README says so.
+  - Arrow-function callbacks do not get the timer as `this`.
+
+### 2026-12-20 — Run the tests in GitHub Actions on Node 22, 24, and 26
+
+- **Choice:** One workflow, `.github/workflows/test.yml`, runs `node --test test/` on every push and pull request, on the supported Node release lines 22, 24, and 26. It needs no `package.json` or npm install, and it gets read-only repository permissions.
+- **Alternatives considered:**
+  - Testing only on the newest Node.
+  - Running only on pull requests.
+- **Compatibility impact:** Toolchain only. The shipped `supertimeout.js` is unchanged, and the workflow does not test browsers.
+- **Why:** Regressions get flagged even when nobody runs the tests locally, including edits made on github.com.
+- **Consequence:** When a Node line reaches end of life, or a new one becomes an LTS release, update the version list in the workflow.
 
 ---
 

@@ -4,13 +4,13 @@ Read-only review recorded on 2026-12-20. These are potential future mishaps iden
 
 ## Findings
 
-### High — Loading the script twice splits timer control across private registries
+### High — Loading the script twice splits timer control across private registries (resolved for the script-tag file)
 
 Each script load creates a separate `activeTimers` set, then assigns its own constructors and control functions to `globalThis`. If a timer is created using the first copy and the file is loaded again, the latest `pauseAllSuperTimers()` and `getActiveSuperTimerCount()` functions use the second copy's registry. The first timer continues running but cannot be controlled or counted by those global functions. This can happen when a page includes the library through two paths, such as a direct script tag and a bundled dependency.
 
 Relevant code: `supertimeout.js`, registry initialization and global assignments.
 
-Status: Open. Tracked in `TODO.md`, “Do not leak internals on `globalThis` in the module build” (to settle with packaging).
+Status: Resolved on 2026-12-20 for `supertimeout.js` loaded as a script. The first copy marks `globalThis` with a hidden `Symbol.for("SuperTimeout-JS")` property, and later copies return without touching the globals. A later copy with a different version prints one `console.warn`. Covered by three tests and checked with two `<script>` copies in headless Chrome 159 and Firefox 162. Still open for packaging: a future `import` build must not write to `globalThis`, so a page that mixes it with a script copy would still have two registries. Tracked in `TODO.md`, “Do not leak internals on `globalThis` in the module build.”
 
 ### Medium — The timeout demo can report a delayed timer as already completed (resolved)
 
@@ -56,7 +56,7 @@ The README's CDN example points at `@main`. Consumers can receive source changes
 
 Relevant code: `README.md`, Installation section; `TODO.md`, CDN / install story.
 
-Status: Open until a release exists to pin. Tracked in `TODO.md`, “CDN / install story.”
+Status: Mitigated on 2026-12-20. The 2.0 commits are already on `main`, so `@main` users now receive the breaking `2.0.0-dev` code. The README no longer offers a CDN link until 2.0.0 is released, warns against `@main`, and explains how to upgrade. Pages that already use `@main` cannot be fixed from this repository; the README tells their owners what to change. This finding is fully resolved once `v2.0.0` is tagged and the README links it. Tracked in `TODO.md`, “CDN / install story.”
 
 ### Known open risk — Wall-clock adjustments can distort elapsed-time calculations
 

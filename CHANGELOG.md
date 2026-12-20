@@ -16,8 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - `resumeAllSuperTimers()` as the consistent counterpart to `pauseAllSuperTimers()` (keeping `unpauseAllSuperTimers()` as a backward-compatible alias).
 - `getActiveSuperTimerCount()` read-only helper.
+- Extra constructor arguments are passed to the callback, like native `setTimeout(callback, delay, ...args)`: `new SuperTimeout(callback, delay, arg1, arg2)`. The same values are passed on every call, including after `restart()` and on every interval tick. Inside the callback, `this` is still the timer.
 - Public read-only getters `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`), `delay`, and `isPaused`.
 - Automated test suite in `test/supertimeout.test.js` using Node's built-in `node:test` runner and `mock.timers`.
+- GitHub Actions workflow (`.github/workflows/test.yml`) that runs the tests on Node 22, 24, and 26 for every push and pull request.
 - Community Source-Available License in `LICENSE`.
 
 ### Fixed
@@ -27,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Clamped `remainingTime` to `[0, delay]` on `pause()` to avoid negative delays after tab throttling or GC pauses. A paused timer with `0` left fires on the next macrotask after `resume()`.
 - `SuperInterval` now starts each period when a tick begins, not when its callback finishes. This matches how native `setInterval` times the next tick in Node, Chrome, Edge, and Firefox. After a slow callback, `remainingTime` no longer reports a full period, and pausing at that moment no longer pushes the next tick back by the callback's running time.
 - `pauseAllSuperTimers()` and `resumeAllSuperTimers()` now iterate over a snapshot of active timers.
+- Loading the script more than once no longer splits timers across separate registries. The first copy is kept and later copies do nothing. A later copy with a different version prints one `console.warn`.
 - Updated `supertimeout_example.html` and `superinterval_example.html` to load local `./supertimeout.js` and use `getActiveSuperTimerCount()` / `resumeAllSuperTimers()`.
 - The timeout demo's Clear button now checks `status` instead of `remainingTime`, so a late-firing timer is still cleared and a second click says "already cleared."
 

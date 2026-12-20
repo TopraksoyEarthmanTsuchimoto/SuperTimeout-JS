@@ -3,6 +3,8 @@ Ever wished you could pause and resume all the timers in your app?
 
 With this JavaScript library, you can replace selected `setTimeout`s and `setInterval`s with `SuperTimeout`s and `SuperIntervals`, then pause or resume those timers together.
 
+> **Version note:** This README describes version 2.0.0, which is still in development. See [Installation](#installation) for how to load it, and [Upgrading from 1.0](#upgrading-from-10) if your code was written for 1.0.
+
 ## Examples
 [See a demo of SuperTimeout, the pausable version of setTimeout](https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/supertimeout_example.html) (See supertimeout_example.html)
 
@@ -17,6 +19,11 @@ new SuperTimeout(doSomething, 2000);
 ```
 new SuperInterval(doSomething, 2000);
 ```
+As with `setTimeout` and `setInterval`, any extra arguments are passed to the callback each time it runs, including after `.restart()`:
+```
+new SuperTimeout(showScore, 1000, player, 42); // later calls showScore(player, 42)
+```
+Inside the callback, `this` is the timer itself, so a regular `function` callback can call `this.restart()` or `this.clear()`. Native timers set `this` differently, and arrow functions keep the `this` of the code around them.
 This can be especially useful when one timeout starts the next:
 ```
 new SuperTimeout(doSomething, 3000);
@@ -76,13 +83,32 @@ oneParticularTimer?.clear(); // does nothing instead of throwing
 
 To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`.
 ## Installation
-Either get `supertimeout.js` and include it in your HTML like,
+Get `supertimeout.js`, host it with your own files, and include it in your HTML like,
 ```
 <script src="/the/path/to/supertimeout.js">/*Pausable timeouts and intervals*/</script>
 ```
-or use a CDN like,
+`supertimeout.js` on the `main` branch is the in-development 2.0.0 described here, and it can change until 2.0.0 is released.
 
-https://cdn.jsdelivr.net/gh/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS@main/supertimeout.js
+A CDN link that names a fixed version will be published with the 2.0.0 release.
+
+Loading `supertimeout.js` more than once on the same page is safe, for example when a plugin brings its own copy. The first copy that loads is kept and the later ones do nothing, so `pauseAllSuperTimers()` still reaches every timer. If a later copy is a different version, a warning appears in the browser console naming both versions.
+
+Do not load `@main` from a CDN. It follows the `main` branch, so your page would switch versions without warning. Older copies of this README suggested `@main`. If your page uses it, it already receives the in-development 2.0.0. See [Upgrading from 1.0](#upgrading-from-10), and switch to a copy you host yourself or to the 2.0.0 link once it is published.
+
+## Upgrading from 1.0
+Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and changes some of the API. If your code was written for 1.0, check these:
+
+| In 1.0 | In 2.0 |
+|---|---|
+| The global array `listOfAllTickingSuperTimers` | Removed. Use `getActiveSuperTimerCount()` to count timers that are running or paused. Keep using `pauseAllSuperTimers()` and `resumeAllSuperTimers()` to control them all. |
+| `unpauseAllSuperTimers()` | Still works. `resumeAllSuperTimers()` is the new main name. |
+| `remainingTime` changed only when the timer was paused, and you could assign to it | Read-only. It counts down while the timer runs, stays fixed while it is paused, and is `0` once the timer has completed or been cleared. |
+| `delay` and `isPaused` were ordinary properties | Read-only. Assigning to them has no effect, or throws an error in strict-mode code. |
+| `callback`, `timeoutID`, `intervalID`, `startTime`, and the methods `_start()`, `_set()`, `_reset()`, `_getLost()` | Private. They can no longer be reached from outside. |
+| `SuperInterval` counted as a `SuperTimeout` (`interval instanceof SuperTimeout` was `true`) | It no longer does. Use `instanceof SuperInterval` to recognize intervals. |
+| A delay of `NaN`, `Infinity`, or more than `2147483647` ms was accepted and fired almost immediately | It throws an error. |
+
+New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), and extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`). 1.0 silently ignored extra arguments.
 ## Developers
 You may use or fork this repository under the terms stated in [LICENSE](./LICENSE) (Community Source-Available License: free for individuals, schools/non-profits, and organizations with fewer than 10 people; larger organizations require a separate license).
 ## History

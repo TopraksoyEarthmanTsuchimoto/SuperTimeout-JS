@@ -7,6 +7,18 @@
 (function (global) {
   "use strict";
 
+  const VERSION = "2.0.0-dev";
+
+  // If another copy already loaded, keep it so every timer stays in one registry.
+  const kLoaded = Symbol.for("SuperTimeout-JS");
+  const loaded = global[kLoaded];
+  if (loaded) {
+    if (loaded.version !== VERSION && typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn("SuperTimeout-JS " + VERSION + " was loaded after " + loaded.version + "; keeping " + loaded.version + ".");
+    }
+    return;
+  }
+
   const MAX_DELAY_MS = 2147483647; // 32-bit signed int limit used by native setTimeout/setInterval
   const activeTimers = new Set();
 
@@ -23,13 +35,14 @@
 
   class SuperTimer {
     #callback;
+    #args;
     #delay;
     #startTime = null;
     #remainingTime;
     #status = "idle"; // "idle" | "running" | "paused" | "cleared" | "completed"
     #token = 0;
 
-    constructor(callback, delay) {
+    constructor(callback, delay, args) {
       if (typeof callback !== "function") {
         throw new Error("SuperTimer needs a valid callback function");
       }
@@ -44,6 +57,7 @@
       }
 
       this.#callback = callback;
+      this.#args = args;
       this.#delay = Math.ceil(delay);
       this.#remainingTime = this.#delay;
     }
@@ -91,7 +105,7 @@
     }
 
     [kInvokeCallback]() {
-      this.#callback.call(this);
+      this.#callback.apply(this, this.#args);
     }
 
     [kComplete]() {
@@ -99,7 +113,7 @@
       this.#status = "completed";
       // Delist before invoking callback so a callback calling restart() re-enlists cleanly.
       activeTimers.delete(this);
-      this.#callback.call(this);
+      this.#callback.apply(this, this.#args);
     }
 
     [kOnTickFinally](token, tickStartTime) {
@@ -163,8 +177,8 @@
   class SuperTimeout extends SuperTimer {
     #timeoutID = null;
 
-    constructor(callback, delay) {
-      super(callback, delay);
+    constructor(callback, delay, ...args) {
+      super(callback, delay, args);
       this[kStart]();
     }
 
@@ -190,8 +204,8 @@
     #timeoutID = null;
     #intervalID = null;
 
-    constructor(callback, delay) {
-      super(callback, delay);
+    constructor(callback, delay, ...args) {
+      super(callback, delay, args);
       this[kStart]();
     }
 
@@ -263,4 +277,5 @@
   global.resumeAllSuperTimers = resumeAllSuperTimers;
   global.unpauseAllSuperTimers = unpauseAllSuperTimers;
   global.getActiveSuperTimerCount = getActiveSuperTimerCount;
+  Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION }) });
 })(globalThis);

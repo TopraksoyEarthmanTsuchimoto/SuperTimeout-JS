@@ -23,8 +23,8 @@ Goal: raise this library to **commercial quality** (correct timers, versionable 
 - **New files need a separate yes** in chat, except:
   - `TRIMMED.md` — approved archive for text removed from shipped source. Create it on the first trim if it is missing.
   - This `AGENTS.md` — already requested.
-- `LICENSE`, `CHANGELOG.md`, and `test/supertimeout.test.js` already exist; edit them as needed when approved work touches them.
-- Do not add `package.json`, `dist/`, CI, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
+- `LICENSE`, `CHANGELOG.md`, `test/supertimeout.test.js`, and `.github/workflows/test.yml` already exist; edit them as needed when approved work touches them.
+- Do not add `package.json`, `dist/`, more CI workflows, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
 
 ---
 
@@ -63,6 +63,7 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 Current names (unreleased 2.0.0, see `CHANGELOG.md`):
 
 - Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`.
+- Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
 - Instance methods: `pause`, `resume`, `clear`, `restart`.
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
 
@@ -80,7 +81,7 @@ When TopraksoyEarthmanTsuchimoto has approved work on the shipped file:
 - Move toward a **short commercial source**: explicit status, private state when the floor allows (or equivalent that still runs on Chrome 96 / Firefox 115), **minimal comments**, **no essay comments**.
 - **Never treat trimmed text as disposable.** Move removed comments, earlier statements, and narrative into **`TRIMMED.md`** (dated sections, enough context to restore). If a trim would lose information and you cannot archive it, stop.
 - Do not use `window`, `document`, or other DOM APIs in the library. It must run in **browsers and Node** even before an official package.
-- Do **not** change how globals are exposed until packaging is approved.
+- Do **not** change how globals are exposed until packaging is approved. The one approved exception is the load guard: a second copy keeps the first copy's globals (see `DESIGN_AND_DECISIONS.md`, “When the script loads twice, the first copy wins”). Keep it, and keep the `VERSION` constant in step with the header comment.
 
 Private `#` fields (Chrome 74+ / Firefox 90+) and `#` methods (Chrome 84+ / Firefox 90+) are within the floor. The shipped source already uses `#` fields plus module-private symbols (confirmed in the 2.0 decision). Adopting other newer syntax still needs a compatibility check first.
 
@@ -153,6 +154,7 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 
 - [supertimeout.js](supertimeout.js) — shipped library source.
 - [test/supertimeout.test.js](test/supertimeout.test.js) — automated timer tests.
+- [.github/workflows/test.yml](.github/workflows/test.yml) — runs the tests on GitHub (Node 22, 24, 26) for every push and pull request.
 - [supertimeout_example.html](supertimeout_example.html) — timeout demo.
 - [superinterval_example.html](superinterval_example.html) — interval demo.
 - [older_version.html](older_version.html) — historical prototype; not the current API.

@@ -26,6 +26,137 @@ function loadLibrary(t) {
   return ctx;
 }
 
+function loadTwice(t, secondSource) {
+  const ctx = loadLibrary(t);
+  const warnings = [];
+  ctx.console = { warn: (message) => warnings.push(message) };
+  vm.runInContext(secondSource, ctx);
+  return { ctx, warnings };
+}
+
+test("loading the script twice keeps the first copy so pause-all still reaches every timer", (t) => {
+  const ctx = loadLibrary(t);
+  const first = {
+    SuperTimeout: ctx.SuperTimeout,
+    SuperInterval: ctx.SuperInterval,
+    pauseAllSuperTimers: ctx.pauseAllSuperTimers,
+    resumeAllSuperTimers: ctx.resumeAllSuperTimers,
+    unpauseAllSuperTimers: ctx.unpauseAllSuperTimers,
+    getActiveSuperTimerCount: ctx.getActiveSuperTimerCount,
+  };
+  let calls = 0;
+  const early = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+
+  const warnings = [];
+  ctx.console = { warn: (message) => warnings.push(message) };
+  vm.runInContext(sourceCode, ctx);
+
+  for (const name of Object.keys(first)) {
+    assert.equal(ctx[name], first[name], name + " was replaced by the second copy");
+  }
+  assert.deepEqual(warnings, []);
+
+  const late = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+  assert.equal(late instanceof ctx.SuperTimeout, true);
+  assert.equal(ctx.getActiveSuperTimerCount(), 2);
+
+  t.mock.timers.tick(30);
+  ctx.pauseAllSuperTimers();
+  assert.equal(early.status, "paused");
+  assert.equal(late.status, "paused");
+  t.mock.timers.tick(500);
+  assert.equal(calls, 0);
+
+  ctx.resumeAllSuperTimers();
+  t.mock.timers.tick(70);
+  assert.equal(calls, 2);
+});
+
+test("loading a different version second warns once and keeps the first copy", (t) => {
+  const otherVersion = sourceCode.replace(/const VERSION = "[^"]*";/, 'const VERSION = "9.9.9";');
+  assert.notEqual(otherVersion, sourceCode);
+  const { ctx, warnings } = loadTwice(t, otherVersion);
+
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /9\.9\.9/);
+  assert.match(warnings[0], /2\.0\.0-dev/);
+  assert.equal(ctx.SuperTimeout.name, "SuperTimeout");
+
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  assert.equal(ctx.getActiveSuperTimerCount(), 1);
+  timer.clear();
+});
+
+test("loading twice in an environment without console does not throw", (t) => {
+  const ctx = loadLibrary(t);
+  const otherVersion = sourceCode.replace(/const VERSION = "[^"]*";/, 'const VERSION = "9.9.9";');
+  assert.doesNotThrow(() => vm.runInContext(otherVersion, ctx));
+});
+
+test("SuperTimeout passes extra arguments to the callback, with this as the timer, also after restart", (t) => {
+  const { SuperTimeout } = loadLibrary(t);
+  const calls = [];
+  const player = { name: "Ada" };
+  const timer = new SuperTimeout(function (...args) {
+    calls.push({ self: this, args });
+  }, 100, player, 42);
+
+  t.mock.timers.tick(100);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].self, timer);
+  assert.equal(calls[0].args.length, 2);
+  assert.equal(calls[0].args[0], player); // same object, like native setTimeout
+  assert.equal(calls[0].args[1], 42);
+
+  timer.restart();
+  t.mock.timers.tick(40);
+  timer.pause();
+  timer.resume();
+  t.mock.timers.tick(60);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].args, [player, 42]);
+});
+
+test("SuperInterval passes extra arguments on every tick, including the catch-up tick after resume", (t) => {
+  const { SuperInterval } = loadLibrary(t);
+  const seen = [];
+  const iv = new SuperInterval(function (a, b) {
+    seen.push([this === iv, a, b, arguments.length]);
+  }, 100, "x", undefined);
+
+  t.mock.timers.tick(100);
+  t.mock.timers.tick(40);
+  iv.pause();
+  iv.resume();
+  t.mock.timers.tick(60); // catch-up tick
+  t.mock.timers.tick(100); // steady tick again
+  iv.clear();
+
+  assert.deepEqual(seen, [
+    [true, "x", undefined, 2],
+    [true, "x", undefined, 2],
+    [true, "x", undefined, 2],
+  ]);
+});
+
+test("callbacks get no arguments when none are given", (t) => {
+  const { SuperTimeout, SuperInterval } = loadLibrary(t);
+  const counts = [];
+  new SuperTimeout(function () {
+    counts.push(arguments.length);
+  }, 100);
+  const iv = new SuperInterval(function () {
+    counts.push(arguments.length);
+  }, 100);
+  t.mock.timers.tick(100);
+  iv.clear();
+  assert.deepEqual(counts, [0, 0]);
+});
+
 test("constructor validation rejects invalid callbacks and delays", (t) => {
   const { SuperTimeout, SuperInterval } = loadLibrary(t);
 
