@@ -114,7 +114,8 @@ A script tag on GitHub Pages is not a product.
   - Current code is “version 1.0” in a comment. Start real semver. Breaking API changes (registry hidden, `unpause` renamed, getter for remaining time) belong in a documented major.
 
 - [ ] **CDN / install story**
-  - README CDN URL points at `@main` (moving target). Pin versions (jsDelivr npm or git tags).
+  - Replace the README's moving `@main` CDN URL with a version-pinned URL for each stable release (jsDelivr npm or a Git tag).
+  - Document each release's API and supported browsers alongside its install instructions.
   - Demos now load the local `./supertimeout.js` (updated `supertimeout_example.html` and `superinterval_example.html`); switch to `dist/` if/when a build step is added.
 
 - [ ] **Do not leak internals on `window` in the module build**

@@ -115,9 +115,38 @@ Do not present one path as inevitable.
 
 ## Session start
 
-1. Read `AGENTS.md`, `DESIGN_AND_DECISIONS.md`, `TODO.md`.
-2. Inspect `supertimeout.js` (and `TRIMMED.md` if present).
-3. Wait for TopraksoyEarthmanTsuchimoto to name the work. If asked “what’s next,” point at `TODO.md` suggested order and wait.
-4. After approved work: tick `TODO.md`; add a design-log entry only if a choice was confirmed in that chat.
+1. Read `AGENTS.md`, [`DESIGN_AND_DECISIONS.md`](DESIGN_AND_DECISIONS.md), and [`TODO.md`](TODO.md).
+2. Inspect [`supertimeout.js`](supertimeout.js) and [`TRIMMED.md`](TRIMMED.md) if present.
+3. Read the other project documents in the index below when they affect the task; proposed plans, discovery notes, and bug-hunt notes are context, not authorization to implement backlog work.
+4. Wait for TopraksoyEarthmanTsuchimoto to name the work. If asked “what’s next,” point at [`TODO.md`](TODO.md) suggested order and wait.
+5. After approved work: tick `TODO.md`; add a design-log entry only if a choice was confirmed in that chat.
 
 Until TopraksoyEarthmanTsuchimoto says otherwise, **do not describe this library as production-ready.**
+
+## Project document index
+
+Use this index so project guidance, decisions, plans, review notes, and supporting materials are easy to find. Read the relevant items for the task; a plan or review note does not itself authorize implementation.
+
+### Guidance and product documentation
+
+- [AGENTS.md](AGENTS.md) — contributor instructions and compatibility rules (this file).
+- [README.md](README.md) — user-facing usage, installation, and behavior notes.
+- [DESIGN_AND_DECISIONS.md](DESIGN_AND_DECISIONS.md) — confirmed compatibility and design decisions.
+- [TODO.md](TODO.md) — backlog and suggested order; not a mandate.
+- [CHANGELOG.md](CHANGELOG.md) — release history and unreleased changes.
+- [LICENSE](LICENSE) — usage and redistribution terms.
+- [TRIMMED.md](TRIMMED.md) — archived source comments and narrative.
+
+### Plans and review records
+
+- [TIMER_GROUPS_PLAN.md](TIMER_GROUPS_PLAN.md) — proposed timer-groups API and implementation plan; not approval to implement.
+- [DISCOVERY_PLAN.md](DISCOVERY_PLAN.md) — proposed project discovery and adoption ideas; not approval to implement or conduct outreach.
+- [BUG_HUNT_FINDINGS.md](BUG_HUNT_FINDINGS.md) — static-review risks and findings.
+
+### Source, tests, and examples
+
+- [supertimeout.js](supertimeout.js) — shipped library source.
+- [test/supertimeout.test.js](test/supertimeout.test.js) — automated timer tests.
+- [supertimeout_example.html](supertimeout_example.html) — timeout demo.
+- [superinterval_example.html](superinterval_example.html) — interval demo.
+- [older_version.html](older_version.html) — historical prototype; not the current API.
