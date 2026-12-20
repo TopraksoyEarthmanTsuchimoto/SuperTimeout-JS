@@ -77,9 +77,10 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
 - [x] **`pauseAll` / `unpauseAll` naming**
   - `unpause` vs instance `.resume()` is inconsistent. Pick one verb (`pause` / `resume`) and use it everywhere.
 
-- [ ] **`.clear()` on `undefined`**
+- [x] **`.clear()` on `undefined`**
   - Documented: `myTimer.clear()` throws if `myTimer` is undefined, unlike native `clearTimeout`.
   - Keep the throw (safer) but show a safe pattern in the README (`timer?.clear()`). Do not surprise commercial users.
+  - Done: the README Warning section shows `?.` with an explanation, its limits, and an `if` fallback for older browsers. The library still throws.
 
 - [ ] **Callback `this` and extra arguments**
   - Native timers accept extra args and a `this` binding via `.bind`. Decide and document. Commercial APIs usually accept rest args or an options object, not silent differences.

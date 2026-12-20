@@ -64,6 +64,16 @@ One difference to remember when clearing timers:
 * Calling `clearTimeout(undefined)` or `clearInterval(undefined)` is allowed.
 * Calling `.clear()` on an undefined variable throws an error.
 
+If a timer variable might not hold a timer yet, for example when a Stop button can be pressed before the timer starts, use optional chaining (`?.`):
+```
+let oneParticularTimer; // not started yet
+
+oneParticularTimer?.clear(); // does nothing instead of throwing
+```
+`?.` calls the method only if the value on its left is not `undefined` or `null`. Otherwise it skips the call and nothing happens. It works the same way with `.pause()`, `.resume()`, and `.restart()`.
+
+`?.` cannot help with a variable that was never declared (no `let`, `const`, or `var` anywhere); that still throws a `ReferenceError`. Browsers released before 2020 (before Chrome 80 or Firefox 74) do not understand `?.`. For those, write `if (oneParticularTimer) { oneParticularTimer.clear(); }` instead.
+
 To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`.
 ## Installation
 Either get `supertimeout.js` and include it in your HTML like,
