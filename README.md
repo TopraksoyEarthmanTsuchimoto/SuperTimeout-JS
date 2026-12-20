@@ -44,7 +44,7 @@ function doTheNextOtherThing() {
 ```
 Each timeout can start another, so a chain like this can be paused with `pauseAllSuperTimers()`.
 
-Resume all active `SuperTimeout`s and `SuperIntervals` with `resumeAllSuperTimers()` (`unpauseAllSuperTimers()` is also available as an alias).
+End that global pause with `resumeAllSuperTimers()` (`unpauseAllSuperTimers()` is also available as an alias). Timers you paused one by one with `.pause()` stay paused; see [Pausing one timer and pausing all](#pausing-one-timer-and-pausing-all).
 
 These functions only affect `SuperTimeout`s and `SuperIntervals`. Regular `setTimeout`s and `setInterval`s keep running.
 
@@ -54,6 +54,28 @@ const oneParticularTimer = new SuperTimeout(doSomething, 3000);
 ```
 You can then call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on it.
 
+### Pausing one timer and pausing all
+A timer's own `.pause()` and the global `pauseAllSuperTimers()` are separate pauses. A timer runs only when neither holds it:
+* `resumeAllSuperTimers()` ends the global pause but does not undo a timer's own `.pause()`.
+* A timer's `.resume()` releases its own pause but does not end the global pause.
+* The global pause lasts until `resumeAllSuperTimers()`. A timer created, started, or restarted during it starts paused, and runs once the global pause ends.
+
+```
+const music = new SuperInterval(playNextNote, 500);
+music.pause();            // the player paused the music
+pauseAllSuperTimers();    // the game opens its menu
+resumeAllSuperTimers();   // the menu closes: the music stays paused
+music.resume();           // the player resumes it
+```
+If one timer must keep running while everything else is paused, say so explicitly:
+```
+pauseAllSuperTimers();
+countdown.resume({ ignoreGlobalPause: true }); // runs through this global pause only
+```
+This also releases the timer's own pause. The exception lasts until the current global pause ends, even if the timer is paused, resumed, or restarted in between; the next `pauseAllSuperTimers()` holds it again. Without a global pause, `resume({ ignoreGlobalPause: true })` is just `resume()`. Any other option, or a value other than `true` or `false`, throws an error.
+
+To see what is holding a timer, call `.getPausedBy()`. It returns a frozen snapshot such as `{ self: false, global: true, groups: [] }`: `self` for the timer's own `.pause()`, `global` for the global pause, and `groups` (always empty for now; reserved for timer groups). Each call returns a new snapshot, and changing it is not possible. Idle, completed, and cleared timers report nothing holding them.
+
 ### Creating a timer that waits
 A timer made with `new` starts at once. To set one up now and start it later, use `createStopped`, which takes the same arguments:
 ```
@@ -61,16 +83,21 @@ const hintTimer = SuperTimeout.createStopped(showHint, 5000, "lesson 3");
 // ...later, for example when the user taps Start:
 hintTimer.start();
 ```
-`SuperInterval.createStopped()` works the same way. Until `.start()` is called, the timer's `status` is `"idle"`, and `pauseAllSuperTimers()` and `resumeAllSuperTimers()` leave it alone. `.pause()` and `.resume()` do nothing to it either. `.restart()` also starts it, and `.clear()` cancels it.
+`SuperInterval.createStopped()` works the same way. Until `.start()` is called, the timer's `status` is `"idle"`, and `pauseAllSuperTimers()` and `resumeAllSuperTimers()` leave it alone. `.pause()` and `.resume()` do nothing to it either. `.restart()` also starts it, and `.clear()` cancels it. If it starts during a global pause, it starts paused.
 ## Methods
-Call `.start()`, `.pause()`, `.resume()`, `.clear()`, or `.restart()` on either timer type.
+Call `.start()`, `.pause()`, `.resume()`, `.clear()`, `.restart()`, or `.getPausedBy()` on either timer type.
 
-`.start()`, `.pause()`, and `.resume()` return `true` if they did something and `false` if the timer was in a state where the call does nothing:
-* `.start()` only starts an `"idle"` timer, one made with `createStopped`.
-* `.pause()` only pauses a running timer.
-* `.resume()` only resumes a paused timer.
+`.start()`, `.pause()`, and `.resume()` return `true` if the call changed something and `false` if it changed nothing:
+* `.start()` returns `true` when it starts an `"idle"` timer (one made with `createStopped`), even if a global pause holds the timer at once.
+* `.pause()` returns `true` when it adds the timer's own pause, even if the global pause already holds the timer.
+* `.resume()` returns `true` when it releases the timer's own pause, or, with `{ ignoreGlobalPause: true }`, when it lets the timer run through the current global pause.
 
-Calling `.start()` on a timer that `new` already started, or on one that has completed or been cleared, is usually a mistake, so it also prints one warning (`console.warn`) for that timer. Calling `.start()` again on a timer you started with `.start()` or `.restart()` stays silent. `.pause()` and `.resume()` never warn, so pausing or resuming twice is harmless.
+A `true` does not always mean the timer is now running, because another pause may still hold it. Check `status` or `.getPausedBy()` for that.
+
+Calling `.start()` on a timer that `new` already started, or on one that has completed or been cleared, is usually a mistake, so it also prints one warning (`console.warn`) for that timer. The warning says what is holding the timer and which call would release it, for example:
+```
+SuperTimeout.start() was ignored: new already started this timer, and it is paused by the global pause (resumeAllSuperTimers() ends the global pause). Use SuperTimeout.createStopped() for a timer that waits for start().
+``` Calling `.start()` again on a timer you started with `.start()` or `.restart()` stays silent. `.pause()` and `.resume()` never warn, so pausing or resuming twice is harmless.
 ## Properties
 `remainingTime` gives the timer's remaining time in milliseconds. It is a whole number, rounded up. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
 
@@ -127,8 +154,11 @@ Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and
 | `callback`, `timeoutID`, `intervalID`, `startTime`, and the methods `_start()`, `_set()`, `_reset()`, `_getLost()` | Private. They can no longer be reached from outside. |
 | `SuperInterval` counted as a `SuperTimeout` (`interval instanceof SuperTimeout` was `true`) | It no longer does. Use `instanceof SuperInterval` to recognize intervals. |
 | A delay of `NaN`, `Infinity`, or more than `2147483647` ms was accepted and fired almost immediately | It throws an error. |
+| `unpauseAllSuperTimers()` also resumed timers you had paused one by one | It ends only the global pause. A timer you paused with `.pause()` stays paused until its own `.resume()`. |
+| A timer's `.resume()` ran it even during `pauseAllSuperTimers()` | It releases only the timer's own pause. Use `.resume({ ignoreGlobalPause: true })` to run it through a global pause. |
+| `pauseAllSuperTimers()` paused only the timers that existed at that moment | The global pause lasts until `resumeAllSuperTimers()`. Timers created, started, or restarted during it start paused. |
 
-New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), and extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`). 1.0 silently ignored extra arguments.
+New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), `createStopped()` and `.start()`, `.getPausedBy()`, and extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`). 1.0 silently ignored extra arguments.
 ## Developers
 You may use or fork this repository under the terms stated in [LICENSE](./LICENSE) (Community Source-Available License: free for individuals, schools/non-profits, and organizations with fewer than 10 people; larger organizations require a separate license).
 ## History

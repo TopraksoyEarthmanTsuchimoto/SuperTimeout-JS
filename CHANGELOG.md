@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Live `remainingTime` getter:** `remainingTime` is now a read-only getter returning live remaining milliseconds while running (clamped to `[0, delay]`), the saved leftover while paused, `delay` while idle, and `0` when completed or cleared.
 - **Private instance internals:** Replaced `_`-prefixed internal methods (`_start`, `_set`, `_reset`, `_getLost`) and exposed state fields (`timeoutID`, `intervalID`, `startTime`) with `#` private fields and module-private symbols.
 - **Shared base class:** `SuperInterval` no longer inherits from `SuperTimeout` (`interval instanceof SuperTimeout` is now `false`); both extend an internal `SuperTimer` base class.
+- **Independent pauses:** A timer's own `pause()` and the global pause are separate holds, and a timer runs only when neither holds it. `resumeAllSuperTimers()` (and `unpauseAllSuperTimers()`) no longer resumes timers paused with their own `pause()`, and a timer's `resume()` no longer cancels a global pause.
+- **The global pause lasts until it ends:** Timers created, started, or restarted between `pauseAllSuperTimers()` and `resumeAllSuperTimers()` start paused. Calling `pauseAllSuperTimers()` again during a global pause does nothing.
 - **Stricter delay validation:** Non-finite numbers (`NaN`, `Infinity`, `-Infinity`) and delays above `2147483647` ms (32-bit signed timer limit) now throw an `Error`.
 
 ### Added
@@ -19,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Extra constructor arguments are passed to the callback, like native `setTimeout(callback, delay, ...args)`: `new SuperTimeout(callback, delay, arg1, arg2)`. The same values are passed on every call, including after `restart()` and on every interval tick. Inside the callback, `this` is still the timer.
 - `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create a timer that waits in the `"idle"` status until `.start()` is called. Pause-all, resume-all, and `getActiveSuperTimerCount()` ignore idle timers.
 - `.start()` method. `.start()`, `.pause()`, and `.resume()` return `true` if they acted and `false` if the call did nothing. `.start()` on a timer that `new` already started, or on a completed or cleared one, also prints one `console.warn` per timer.
+- `resume({ ignoreGlobalPause: true })` lets one timer run through the current global pause (it also releases the timer's own pause). The exception ends when that global pause ends. Unknown options and non-boolean values throw.
+- `getPausedBy()` returns a frozen snapshot `{ self, global, groups }` of what holds a timer (`groups` is empty until timer groups exist).
 - Public read-only getters `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`), `delay`, and `isPaused`.
 - Automated test suite in `test/supertimeout.test.js` using Node's built-in `node:test` runner and `mock.timers`.
 - GitHub Actions workflow (`.github/workflows/test.yml`) that runs the tests on Node 22, 24, and 26 for every push and pull request.
@@ -31,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Clamped `remainingTime` to `[0, delay]` on `pause()` to avoid negative delays after tab throttling or GC pauses. A paused timer with `0` left fires on the next macrotask after `resume()`.
 - `SuperInterval` now starts each period when a tick begins, not when its callback finishes. This matches how native `setInterval` times the next tick in Node, Chrome, Edge, and Firefox. After a slow callback, `remainingTime` no longer reports a full period, and pausing at that moment no longer pushes the next tick back by the callback's running time.
 - Elapsed time is measured with `performance.now()` instead of `Date.now()` (with `Date.now()` as the fallback where `performance.now()` is missing), so changing the system clock no longer changes `remainingTime` or the leftover saved by `pause()`. `remainingTime` stays a whole number of milliseconds, rounded up.
+- `SuperInterval` now starts each new period before its callback runs, on regular ticks and on the catch-up tick after `resume()`. Inside the callback, `remainingTime` gives the time to the next tick instead of `0`. Calling `pause()` or `pauseAllSuperTimers()` there keeps that time, so the next tick no longer fires right after resuming. A slow catch-up callback no longer shifts the ticks after it.
 - `pauseAllSuperTimers()` and `resumeAllSuperTimers()` now iterate over a snapshot of active timers.
 - Loading the script more than once no longer splits timers across separate registries. The first copy is kept and later copies do nothing. A later copy with a different version prints one `console.warn`.
 - Updated `supertimeout_example.html` and `superinterval_example.html` to load local `./supertimeout.js` and use `getActiveSuperTimerCount()` / `resumeAllSuperTimers()`.

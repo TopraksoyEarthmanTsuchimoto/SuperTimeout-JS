@@ -108,7 +108,8 @@ function myRestartFunction() {
   function goGoGo() {
     timerThree.restart();
     bar3.style.opacity = "1";
-    bar3.classList.add("playAnimation"); bar3.style.animationPlayState = "running";
+    // During a global pause the restarted timer starts paused, so its bar must wait too.
+    bar3.classList.add("playAnimation"); bar3.style.animationPlayState = timerThree.isPaused ? "paused" : "running";
   }
 }
 

@@ -28,6 +28,32 @@
   const MAX_DELAY_MS = 2147483647; // 32-bit signed int limit used by native setTimeout/setInterval
   const activeTimers = new Set();
 
+  // The global pause lasts from pauseAllSuperTimers() until resumeAllSuperTimers().
+  // Each global pause gets a new id, so a timer's ignoreGlobalPause exception ends with it.
+  let globalPaused = false;
+  let globalPauseId = 0;
+
+  function readResumeOptions(options) {
+    if (options === undefined) {
+      return false;
+    }
+    if (typeof options !== "object" || options === null || Array.isArray(options)) {
+      throw new Error("resume() options must be an object such as { ignoreGlobalPause: true }");
+    }
+    for (const key of Object.keys(options)) {
+      if (key !== "ignoreGlobalPause") {
+        throw new Error("resume() got an unknown option: " + key);
+      }
+    }
+    if (!("ignoreGlobalPause" in options)) {
+      return false;
+    }
+    if (typeof options.ignoreGlobalPause !== "boolean") {
+      throw new Error("resume() option ignoreGlobalPause must be true or false");
+    }
+    return options.ignoreGlobalPause;
+  }
+
   // Monotonic clock, so changing the system clock does not move remaining times.
   const perf = global.performance;
   const now = perf && typeof perf.now === "function" ? () => perf.now() : () => Date.now();
@@ -39,10 +65,12 @@
   const kComplete = Symbol("complete");
   const kInvokeCallback = Symbol("invokeCallback");
   const kIsActiveToken = Symbol("isActiveToken");
-  const kOnTickFinally = Symbol("onTickFinally");
-  const kOnCatchupFinally = Symbol("onCatchupFinally");
+  const kBeginTick = Symbol("beginTick");
+  const kBeginPeriodAfterCatchup = Symbol("beginPeriodAfterCatchup");
   const kGetDelay = Symbol("getDelay");
   const kAutoStart = Symbol("autoStart");
+  const kSync = Symbol("sync");
+  const kHeldByGlobal = Symbol("heldByGlobal");
 
   // Set only while createStopped() runs the constructor; the constructor consumes it first.
   let nextStartsStopped = false;
@@ -67,6 +95,8 @@
     #createdStopped;
     #autoStarted = false; // running or paused only because the constructor started it
     #warnedStart = false;
+    #selfHold = false; // set by pause(), released by resume()
+    #exemptPauseId = 0; // id of the global pause this timer may run through
 
     constructor(callback, delay, args) {
       this.#createdStopped = nextStartsStopped;
@@ -121,7 +151,31 @@
       this.#status = "running";
       this.#startTime = now();
       activeTimers.add(this);
+      if (this.#selfHold || this[kHeldByGlobal]()) {
+        this.#status = "paused";
+        return;
+      }
       this[kSchedule](false, this.#token, this.#remainingTime);
+    }
+
+    [kHeldByGlobal]() {
+      return globalPaused && this.#exemptPauseId !== globalPauseId;
+    }
+
+    // Brings the native timer in line with the holds: paused while any source holds it, running otherwise.
+    [kSync]() {
+      const held = this.#selfHold || this[kHeldByGlobal]();
+      if (this.#status === "running" && held) {
+        this[kClearNative]();
+        // Clamp to [0, delay]; 0 means due immediately (fires on next macrotask when resumed).
+        this.#remainingTime = this.remainingTime;
+        this.#status = "paused";
+      } else if (this.#status === "paused" && !held) {
+        this.#token += 1;
+        this.#status = "running";
+        this.#startTime = now();
+        this[kSchedule](true, this.#token, this.#remainingTime);
+      }
     }
 
     [kAutoStart]() {
@@ -151,15 +205,17 @@
       this.#callback.apply(this, this.#args);
     }
 
-    [kOnTickFinally](token, tickStartTime) {
-      // Native setInterval times the next tick from when this one started, even if the callback was slow or threw.
+    // Runs before the callback, so the callback already sees the new period (native setInterval
+    // also times the next tick from when this one starts).
+    [kBeginTick](token, tickStartTime) {
       if (this.#status === "running" && this.#token === token) {
         this.#startTime = tickStartTime;
         this.#remainingTime = this.#delay;
       }
     }
 
-    [kOnCatchupFinally](token) {
+    // Runs before the catch-up callback and starts the regular native interval from this moment.
+    [kBeginPeriodAfterCatchup](token) {
       if (this.#status === "running" && this.#token === token) {
         this.#token += 1;
         this.#remainingTime = this.#delay;
@@ -178,47 +234,73 @@
       // Warn only where the call is probably a mistake, at most once per timer.
       const name = this instanceof SuperInterval ? "SuperInterval" : "SuperTimeout";
       let reason = null;
-      if (this.#status === "completed") {
-        reason = "it has completed; use restart() to run it again";
-      } else if (this.#status === "cleared") {
-        reason = "it has been cleared; use restart() to run it again";
+      if (this.#status === "completed" || this.#status === "cleared") {
+        reason = "this timer has " + (this.#status === "completed" ? "completed" : "been cleared") +
+          ". Use restart() to run it again.";
       } else if (this.#autoStarted) {
-        reason = "it is already " + this.#status + ": timers made with new start at once. Use " +
-          name + ".createStopped() for a timer that waits for start()";
+        // A held timer has still started; say what holds it and what releases it.
+        const holds = [];
+        const releases = [];
+        if (this.#selfHold) {
+          holds.push("its own pause()");
+          releases.push("resume() releases its own pause");
+        }
+        if (this[kHeldByGlobal]()) {
+          holds.push("the global pause");
+          releases.push("resumeAllSuperTimers() ends the global pause");
+        }
+        const state = holds.length === 0
+          ? "it is running"
+          : "it is paused by " + holds.join(" and ") + " (" + releases.join("; ") + ")";
+        reason = "new already started this timer, and " + state + ". Use " + name +
+          ".createStopped() for a timer that waits for start().";
       }
       if (reason !== null && !this.#warnedStart) {
         this.#warnedStart = true;
-        warn(name + ".start() was ignored because " + reason + ".");
+        warn(name + ".start() was ignored: " + reason);
       }
       return false;
     }
 
+    getPausedBy() {
+      const active = this.#status === "running" || this.#status === "paused";
+      return Object.freeze({
+        self: active && this.#selfHold,
+        global: active && this[kHeldByGlobal](),
+        groups: Object.freeze([]),
+      });
+    }
+
     pause() {
-      if (this.#status !== "running") {
+      if ((this.#status !== "running" && this.#status !== "paused") || this.#selfHold) {
         return false;
       }
-
-      this[kClearNative]();
-      // Clamp to [0, delay]; 0 means due immediately (fires on next macrotask when resumed).
-      this.#remainingTime = this.remainingTime;
-      this.#status = "paused";
+      this.#selfHold = true;
+      this[kSync]();
       return true;
     }
 
-    resume() {
-      if (this.#status !== "paused") {
+    resume(options) {
+      const ignoreGlobalPause = readResumeOptions(options);
+      if (this.#status !== "running" && this.#status !== "paused") {
         return false;
       }
-
-      this.#token += 1;
-      this.#status = "running";
-      this.#startTime = now();
-      this[kSchedule](true, this.#token, this.#remainingTime);
-      return true;
+      let changed = false;
+      if (this.#selfHold) {
+        this.#selfHold = false;
+        changed = true;
+      }
+      if (ignoreGlobalPause && this[kHeldByGlobal]()) {
+        this.#exemptPauseId = globalPauseId;
+        changed = true;
+      }
+      this[kSync]();
+      return changed;
     }
 
     restart() {
       this.#autoStarted = false;
+      this.#selfHold = false;
       this.#token += 1;
       this[kClearNative]();
       this.#startTime = null;
@@ -228,6 +310,7 @@
     }
 
     clear() {
+      this.#selfHold = false;
       this.#token += 1;
       this[kClearNative]();
       this.#startTime = null;
@@ -300,11 +383,8 @@
             return;
           }
           this.#timeoutID = null;
-          try {
-            this[kInvokeCallback]();
-          } finally {
-            this[kOnCatchupFinally](token);
-          }
+          this[kBeginPeriodAfterCatchup](token);
+          this[kInvokeCallback]();
         }, waitMs);
         return;
       }
@@ -313,25 +393,30 @@
         if (!this[kIsActiveToken](token)) {
           return;
         }
-        const tickStartTime = now();
-        try {
-          this[kInvokeCallback]();
-        } finally {
-          this[kOnTickFinally](token, tickStartTime);
-        }
+        this[kBeginTick](token, now());
+        this[kInvokeCallback]();
       }, this[kGetDelay]());
     }
   }
 
   function pauseAllSuperTimers() {
+    if (globalPaused) {
+      return;
+    }
+    globalPaused = true;
+    globalPauseId += 1;
     for (const timer of [...activeTimers]) {
-      timer.pause();
+      timer[kSync]();
     }
   }
 
   function resumeAllSuperTimers() {
+    if (!globalPaused) {
+      return;
+    }
+    globalPaused = false;
     for (const timer of [...activeTimers]) {
-      timer.resume();
+      timer[kSync]();
     }
   }
 

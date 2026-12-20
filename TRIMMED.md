@@ -4,6 +4,14 @@ Text removed from `supertimeout.js` during refactors is archived here so design 
 
 ---
 
+## 2026-12-21 — Interval period starts before the tick's callback runs
+
+Replaced in `supertimeout.js` when `SuperInterval` moved the start of each period (regular ticks and the catch-up tick) to before the callback instead of a `finally` after it (see `INTERVAL_TICK_FIX_PROPOSAL.md`). The hooks `kOnTickFinally` / `kOnCatchupFinally` were renamed `kBeginTick` / `kBeginPeriodAfterCatchup`.
+
+- In `[kOnTickFinally]()`: `// Native setInterval times the next tick from when this one started, even if the callback was slow or threw.`
+
+---
+
 ## 2026-12-20 — Interval period starts when the tick begins
 
 Replaced in `supertimeout.js`, `[kOnTickFinally]()`, when `SuperInterval` changed from recording the period start after the callback finished to recording it when the tick began:

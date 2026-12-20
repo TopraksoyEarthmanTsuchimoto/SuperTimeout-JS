@@ -20,7 +20,7 @@ Relevant code: `supertimeout_example.html`, `myClearFunction()`; `supertimeout.j
 
 Status: Resolved on 2026-12-20. `myClearFunction()` now checks `status === "completed"` (and `"cleared"`, so a second click no longer says “already complete”). This was checked with a fake-timer run of the demo script.
 
-### Medium — Slow interval callbacks can make `remainingTime` disagree with the next scheduled tick (resolved; two smaller cases remain)
+### Medium — Slow interval callbacks can make `remainingTime` disagree with the next scheduled tick (resolved; one smaller case remains)
 
 After each interval callback, the library resets its elapsed-time baseline to the callback's completion time. The native interval continues on its own schedule. If a callback takes as long as, or longer than, the interval delay, the next tick may be due soon after the callback returns while `remainingTime` reports nearly a full period. Pausing and resuming at that point can delay the next tick further.
 
@@ -38,9 +38,21 @@ Fix: `SuperInterval` now records the period start when a tick begins (`kOnTickFi
 Remaining cases, not fixed and not yet tracked in `TODO.md`:
 
 - **A tick that fires late.** For example, it runs right after an over-long callback. The engines then disagree on how to time the following tick. Node and Firefox time it `delay` ms from the late tick, which matches the library. Chrome and Edge keep the original 100 ms grid, so the following tick comes sooner (measured about 34–64 ms instead of 100 ms). In Chromium, `remainingTime` right after a late tick can therefore overestimate by up to the lateness. Only a library-managed schedule, such as chained `setTimeout`s instead of `setInterval`, would make this the same in every engine. That is a design choice to decide.
-- **The catch-up tick after `resume()`.** The library starts a fresh native interval when the catch-up callback finishes, so a slow catch-up callback shifts every later tick by its running time. `remainingTime` stays accurate there, but the schedule differs from an interval that was never paused.
+- **The catch-up tick after `resume()`.** The library starts a fresh native interval when the catch-up callback finishes, so a slow catch-up callback shifts every later tick by its running time. `remainingTime` stays accurate there, but the schedule differs from an interval that was never paused. **Resolved on 2026-12-21:** the native interval now starts when the catch-up tick begins, before its callback (see the next finding). The test “a slow catch-up callback does not shift the ticks after it” covers it.
 
 Browser versions near the floor (Chrome 96 / Firefox 115) were not measured.
+
+### Medium — Pausing inside an interval callback saved 0 ms, so the next tick came a period early (resolved)
+
+Found 2026-12-20 while building the hold model. `SuperInterval` moved the start of each period only after a tick's callback finished. Inside the callback, the old period had just used up its delay. So `remainingTime` read `0`, and `this.pause()` or `pauseAllSuperTimers()` called from the callback saved 0 ms left. After resuming, a tick fired about 1 ms later instead of a full period later. This happened for regular ticks and for the catch-up tick after `resume()`. The code before and after the hold model behaved the same, and no test covered it.
+
+Relevant code: `supertimeout.js`, `SuperInterval`'s `[kSchedule]()`, `[kBeginTick]()`, and `[kBeginPeriodAfterCatchup]()` (formerly `kOnTickFinally` / `kOnCatchupFinally`).
+
+Status: Resolved on 2026-12-21, as proposed in `INTERVAL_TICK_FIX_PROPOSAL.md`. The new period now starts before the callback runs, and for the catch-up tick the native interval starts before the callback too. Measured with a 100 ms interval in Node's fake timers:
+- inside a regular or catch-up tick, `remainingTime` now reads 100, not 0;
+- after pausing there and resuming, the next tick comes 100 ms later, not 1 ms.
+
+In headless Chrome 159, Edge 159, and Firefox 162, in both a page and a Web Worker, a 120 ms interval paused inside its tick read 120 inside the callback, and its next tick came 119–134 ms after `resume()`. Four new tests cover it. The existing tests for throwing callbacks and for `pause()`, `clear()`, and `restart()` inside the catch-up callback are unchanged and pass.
 
 ### Low — README describes `remainingTime` as a paused-time snapshot (resolved)
 

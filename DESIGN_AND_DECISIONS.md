@@ -202,7 +202,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - Idle timers are not active: pause-all, resume-all, and `getActiveSuperTimerCount()` ignore them. `pause()` and `resume()` do nothing to them. `clear()` cancels them and `restart()` starts them.
   - `start()` starts an idle timer and does nothing in any other status.
   - `start()`, `pause()`, and `resume()` return `true` if they acted and `false` if they did nothing. `clear()` and `restart()` always act and still return nothing.
-  - `start()` prints one `console.warn` per timer when the call is probably a mistake: the timer is running or paused because `new` started it, or it has completed or been cleared (the message points to `createStopped()` or `restart()`). A repeated `start()` on a timer started by `start()` or `restart()` stays silent. `pause()` and `resume()` never warn, because pause-all and resume-all call them on timers already in that state.
+  - `start()` prints one `console.warn` per timer when the call is probably a mistake: the timer is running or paused because `new` started it, or it has completed or been cleared (the message points to `createStopped()` or `restart()`). *(Wording refined and confirmed in chat, 2026-12-20: every message reads “`X.start() was ignored: …`”. For a timer `new` started, it says “new already started this timer,” then whether it is running or which holds pause it, and the call that releases each: “its own pause()” / “resume() releases its own pause”, “the global pause” / “resumeAllSuperTimers() ends the global pause”. So a timer created during a global pause is not described as if it had run. Completed or cleared: “this timer has completed / been cleared. Use restart() to run it again.”)* A repeated `start()` on a timer started by `start()` or `restart()` stays silent. `pause()` and `resume()` never warn, because pause-all and resume-all call them on timers already in that state.
 - **Alternatives considered:**
   - Keeping auto-start only and documenting `clear()` then `restart()` as the way to start later.
   - A trailing options object: ruled out, because extra constructor arguments go to the callback.
@@ -232,6 +232,113 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:**
   - The groups design must cover pausables as well as timers.
   - The add-on waits for the packaging decision on shipping more than one file.
+
+### 2026-12-20 — Pause model: independent holds, with an explicit global-pause exception
+
+- **Choice:**
+  - Pausing uses **independent holds**. Each source holds its own pause: a direct `pause()` on the timer, the global pause, and each group. A timer, or a pausable, runs only when no source holds it. `resume()`, `resumeAllSuperTimers()`, and `group.resume()` each release only their own hold.
+  - **Exception:** `timer.resume({ ignoreGlobalPause: true })` releases the timer's own hold and lets it run through the current global pause. Any group pause still holds it. When the global pause ends, the exception ends too.
+  - **The global pause lasts until it ends.** `pauseAllSuperTimers()` starts a global pause that lasts until `resumeAllSuperTimers()`. A timer created, started, or restarted during it starts paused, held by the global pause, like the groups plan's rule for groups.
+  - **Details of the exception and the global pause:**
+    - Calling `pauseAllSuperTimers()` while the global pause is already on does nothing, and existing exceptions stay.
+    - The exception lasts until the current global pause ends, whatever the timer does in between (`pause()`, a plain `resume()`, `restart()`).
+    - With no global pause on, `resume({ ignoreGlobalPause: true })` acts like a plain `resume()`, and nothing carries over to a later global pause.
+    - A timer held only by the global pause can still be exempted, and `resume()` then returns `true`.
+    - Unknown option keys and non-boolean values throw an error, so a misspelled escape hatch does not fail silently.
+    - Groups and pausables get no `ignoreGlobalPause` in the first version.
+  - **Build order:** the timer's own hold, the global hold, and the exception go into 2.0.0 before release. Groups and pausables come later, on top, and need their own go-ahead.
+- **Alternatives considered:**
+  - Holds for the global pause and groups, but a plain `timer.resume()` overriding every hold.
+  - A global pause that only pauses the timers existing at that moment (today's behavior), so timers created afterwards run.
+  - “Last call wins”: any pause pauses and any resume resumes. This is the behavior of 1.0 and of 2.0.0-dev so far.
+- **Compatibility impact:** None within the floor. Behavior change for callers:
+  - A timer paused by its own `pause()` stays paused through `resumeAllSuperTimers()`.
+  - A plain `timer.resume()` no longer cancels a global pause.
+  - A timer created during a global pause no longer runs until the global pause ends (or the exception is used).
+- **Why:** One predictable rule for timers, groups, the global pause, and pausables. It meets the groups plan's rule that resuming a group must not restart timers during a global pause. It also stops resume-all from undoing a widget's own pause. The exception is a deliberate, visible escape hatch for timers that must keep running during a global pause, at the cost of one extra rule to document.
+- **Consequence:**
+  - Implemented on 2026-12-20 for 2.0.0-dev (the timer's own hold, the global hold, the lasting global pause, and the exception), before release, so no further major version is needed.
+  - Three existing tests changed when it was built: “pausing an already-paused timer is harmless for timeouts and intervals” (a plain `resume()` no longer ends the global pause), the pause-all / alias test (it no longer checks snapshot safety by replacing a timer's public `resume()`, which resume-all no longer calls), and the DOM-globals scan (so the snapshot key `self:` is not taken for the global `self`). Earlier notes said only one test would change.
+  - What holds a timer is shown by `pausedBy` (next entry). The smaller groups decisions are still open in `TIMER_GROUPS_DESIGN_DISCUSSION.md`.
+
+### 2026-12-20 — `pausedBy`: a frozen snapshot that names groups, with `group.has()`
+
+- **Choice:**
+  - `timer.pausedBy` (now `timer.getPausedBy()`; see Consequence) returns a read-only snapshot of what holds the timer right now: `{ self, global, groups }`, for example `{ self: false, global: true, groups: [] }`.
+  - Each read returns a new snapshot, with the object and the `groups` list both frozen (`Object.freeze`). Nothing in it can change the timer's state.
+  - A timer that nothing holds reports `false`, `false`, `[]`. That covers running timers (including one exempted with `ignoreGlobalPause`), idle, completed, and cleared timers.
+  - `groups` lists the **names** of the groups holding the timer. A name is optional, given when the group is created: `new SuperTimerGroup("lesson")`. An unnamed group appears as `null`, and two groups may share a name.
+  - Exact identity comes from the group, not the timer: `group.has(timer)` tells whoever holds the group object whether the timer belongs to it. So `lessonGroup.isPaused && lessonGroup.has(timer)` says whether that group is holding the timer.
+  - `groups` exists from 2.0.0 as an empty list, so the shape does not change when groups arrive.
+- **Alternatives considered:**
+  - Listing the group objects themselves: exact, but anyone holding the timer could then resume a group they never owned.
+  - Names only, without `has()`.
+  - A count only.
+- **Compatibility impact:** None within the floor (`Object.freeze`, plain arrays).
+- **Why:** It describes every pause source the same way, and it is readable in logs and while debugging. It hands out no object with methods, so knowing a timer gives no power over its groups.
+- **Consequence:**
+  - Groups gain an optional name and a `has()` method. What `has()` counts as membership is settled separately.
+  - Each call creates a new snapshot, so two snapshots are never the same object.
+  - It is a method, `timer.getPausedBy()`, not a getter (decided in “Timer groups: return values, group API, pausables, and errors”).
+  - Implemented on 2026-12-20 for 2.0.0-dev as `getPausedBy()`, with `groups` always empty until groups are built.
+
+### 2026-12-20 — Timer groups: membership and lifecycle rules
+
+- **Choice:**
+  - **Joining.** `group.add(item)` and `group.remove(item)` work for timers and pausables alike. Adding a running timer to a paused group pauses it at once, so `createStopped()` is optional for groups, not required. The `{ group }` constructor option from `TIMER_GROUPS_PLAN.md` is dropped.
+  - **Several groups per item.** An item may belong to several groups. Each group is one more hold, and the plan's “at most one group” limit no longer applies.
+  - **Membership and memory.** A group tracks only its active members. A completed or cleared timer leaves the group's active set but remembers its groups, and rejoins them on `restart()`. So a timer restarted while its group is paused starts paused, and a group never keeps finished timers in memory. Pausables stay members until removed.
+  - **Idle timers.** A `createStopped()` timer added to a paused group stays `"idle"`. If `start()` runs while any hold exists, the timer becomes `"paused"` with its full delay left.
+  - **What a held timer looks like.** `status` is `"paused"`, `isPaused` is `true`, and `remainingTime` stays fixed, whichever source holds it.
+  - **Pausable contract.** The library calls a pausable's `pause()` only when its first hold appears and `resume()` only when its last hold goes, so the object never sees nested calls.
+  - **Loading the script twice.** The first loaded copy wins (logged decision), so groups and pausables live in the first copy's registry. How an ESM copy and a script-tag copy share them belongs to packaging.
+- **Alternatives considered:**
+  - The plan's one-group limit.
+  - A group keeping every timer it ever had.
+  - Requiring `createStopped()` before joining a group.
+- **Compatibility impact:** None within the floor. Not implemented yet.
+- **Why:** These rules follow from independent holds. They keep groups cheap in memory and meet the plan's rule for timers restarted while their group is paused.
+- **Consequence:** The remaining API rules are in the next entry.
+
+### 2026-12-20 — Timer groups: return values, group API, pausables, and errors
+
+- **Choice:**
+  - **Return values.** `true` means the call changed the timer's pause controls. Normally that is by adding or releasing this source's hold, for example `pause()` adding the timer's own hold while the global pause holds it. With `resume({ ignoreGlobalPause: true })`, it can also be by creating the current-pause exception. `false` means nothing changed. A `true` does not say the timer is running; `status` and `getPausedBy()` show that. `group.pause()` and `group.resume()` follow the same rule for the group's own hold.
+  - **`start()` inside a hold** returns `true`, because the timer left `"idle"`, even though it is now `"paused"`.
+  - **`group.size`** counts the group's currently active members, timers and pausables together.
+  - **`add()` / `remove()`** return `true` if membership changed and `false` if it was already that way. Adding an item that is already a member does nothing.
+  - **`add()` validation.** It accepts a SuperTimeout or SuperInterval, or an object with callable `pause()` and `resume()` methods. It throws for anything else, and explicitly for groups, so groups cannot be nested by accident. Deliberate nesting can be designed later.
+  - **Global pausables.** `addSuperPausable(obj)` and `removeSuperPausable(obj)` are the planned names, if the new globals are approved (see Consequence). A pausable added during a global pause is registered and its `pause()` is called at once. Pausables are not counted by `getActiveSuperTimerCount()`.
+  - **Errors.** The library updates its own hold and membership records before calling any user `pause()` / `resume()`, then carries on with the rest. If one pausable throws, its original error is rethrown. If several throw, one `AggregateError` holding all of them is thrown. The docs must say:
+    - after a throw, the library's records are consistent, but the thrower's own state may be unknown;
+    - a failed `add()` can throw while leaving the item registered.
+  - **`getPausedBy()`** is a method, not a getter, as JavaScript's own snapshots are (`getBoundingClientRect()`, `getAnimations()`).
+  - **`group.clearTimers()`** is the reserved name for cancelling a group's timers, kept apart from a `Set`-style “empty the group.” The feature itself is deferred. When it is built, its membership rule must be settled; for example, whether cleared timers keep their group link for a later `restart()`, as a plain `timer.clear()` does.
+- **Alternatives considered:**
+  - `true` meaning only “this source's hold changed.” That missed the exception case.
+  - `group.clear()`, which would mean two different things.
+  - Unprefixed global names (`addPausable`), which could clash with other libraries.
+  - Always throwing `AggregateError`, or only the first error.
+  - A `pausedBy` getter returning a new object on every read.
+- **Compatibility impact:** None within the floor (`AggregateError` is Chrome 85 / Firefox 79). Not implemented yet.
+- **Why:** These rules make every boolean mean the same thing, keep group names from suggesting `Set` behavior they don't have, and lose no error.
+- **Consequence:**
+  - Implementation needs its own go-ahead.
+  - `has()` and the new globals are settled in the next entry.
+
+### 2026-12-20 — Timer groups: `has()` means active membership; three new globals
+
+- **Choice:**
+  - **`group.has(item)`** is `true` only for the group's currently active members, the same ones `group.size` counts, as with a JavaScript `Set`. A completed or cleared timer gives `false` until `restart()` rejoins it.
+  - **`group.remove(timer)`** also works on such a timer. It forgets the remembered link so that `restart()` will not rejoin the group, and returns `true`. The docs must say that `has()` can be `false` while `remove()` returns `true`.
+  - **New globals**, approved under the AGENTS.md rule on how globals are exposed: `SuperTimerGroup`, `addSuperPausable`, and `removeSuperPausable`. The script-tag file puts them on `globalThis` like the existing names. The later ESM build exports them instead.
+- **Alternatives considered:**
+  - `has()` also counting remembered links, which would make `has()` and `size` disagree.
+  - Waiting with the globals until packaging.
+- **Compatibility impact:** None within the floor. Not implemented yet.
+- **Why:** `has()` and `size` agree, matching `Set`. `remove()` still gives owners a way to cut a remembered link. The names follow the existing global pattern and avoid clashes.
+- **Consequence:** The groups design questions in `TIMER_GROUPS_DESIGN_DISCUSSION.md` are all settled. Implementation needs its own go-ahead.
+
 
 ---
 

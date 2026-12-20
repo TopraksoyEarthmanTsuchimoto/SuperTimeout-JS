@@ -60,9 +60,14 @@ function loadTwice(t, secondSource) {
 }
 
 test("the library uses no DOM or Node-only globals and runs without them", (t) => {
-  const code = sourceCode.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  // Drop comments, then object-literal keys such as `self:` in getPausedBy(), which are not globals.
+  const code = sourceCode
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/.*$/gm, "")
+    .replace(/([{,]\s*)[A-Za-z_$][\w$]*\s*:/g, "$1");
   for (const name of ["window", "document", "navigator", "location", "self", "require", "module", "exports", "process", "Buffer"]) {
-    assert.doesNotMatch(code, new RegExp("\\b" + name + "\\b"), name + " is referenced");
+    // Property names (`x.self`, `#self`) are not globals either.
+    assert.doesNotMatch(code, new RegExp("(?<![.#\\w$])" + name + "\\b"), name + " is referenced");
   }
 
   // The test context has only timers and JavaScript built-ins: no window, document, or performance.
@@ -532,7 +537,7 @@ test("internal state and methods are private on instances", (t) => {
   interval.clear();
 });
 
-test("pauseAllSuperTimers, resumeAllSuperTimers, and unpauseAllSuperTimers alias only affect live instances and snapshot safely", (t) => {
+test("pauseAllSuperTimers, resumeAllSuperTimers, and unpauseAllSuperTimers alias only affect live instances", (t) => {
   const {
     SuperTimeout,
     pauseAllSuperTimers,
@@ -564,17 +569,19 @@ test("pauseAllSuperTimers, resumeAllSuperTimers, and unpauseAllSuperTimers alias
   assert.equal(cleared.status, "cleared");
   assert.equal(live.status, "paused");
 
-  // Snapshot safety: a timer that clears itself during unpauseAllSuperTimers (alias)
-  const selfClearing = new SuperTimeout(() => {}, 200);
-  pauseAllSuperTimers();
-  selfClearing.resume = function () {
+  // A timer created during the global pause is held too. Resume-all does not go through a
+  // timer's public resume(), so replacing that method cannot change what resume-all does.
+  const createdDuring = new SuperTimeout(() => {}, 200);
+  assert.equal(createdDuring.status, "paused");
+  createdDuring.resume = function () {
     this.clear();
   };
   unpauseAllSuperTimers();
 
-  assert.equal(selfClearing.status, "cleared");
+  assert.equal(createdDuring.status, "running");
   assert.equal(live.status, "running");
-  assert.equal(getActiveSuperTimerCount(), 1);
+  assert.equal(getActiveSuperTimerCount(), 2);
+  createdDuring.clear();
 
   pauseAllSuperTimers();
   assert.equal(live.status, "paused");
@@ -587,7 +594,7 @@ test("pauseAllSuperTimers, resumeAllSuperTimers, and unpauseAllSuperTimers alias
 });
 
 test("pausing an already-paused timer is harmless for timeouts and intervals", (t) => {
-  const { SuperTimeout, SuperInterval, pauseAllSuperTimers, getActiveSuperTimerCount } =
+  const { SuperTimeout, SuperInterval, pauseAllSuperTimers, resumeAllSuperTimers, getActiveSuperTimerCount } =
     loadLibrary(t);
 
   let timeoutCalls = 0;
@@ -607,9 +614,13 @@ test("pausing an already-paused timer is harmless for timeouts and intervals", (
   assert.equal(timeout.remainingTime, 70);
   assert.equal(getActiveSuperTimerCount(), 1);
 
-  // Repeated resume must not schedule a second native timer.
-  timeout.resume();
-  timeout.resume();
+  // resume() releases only the timer's own hold; the global pause still holds it.
+  assert.equal(timeout.resume(), true);
+  assert.equal(timeout.resume(), false);
+  assert.equal(timeout.status, "paused");
+  // Ending the global pause, twice, must not schedule a second native timer.
+  resumeAllSuperTimers();
+  resumeAllSuperTimers();
   t.mock.timers.tick(69);
   assert.equal(timeoutCalls, 0);
   t.mock.timers.tick(1);
@@ -632,6 +643,8 @@ test("pausing an already-paused timer is harmless for timeouts and intervals", (
 
   // Catch-up tick at the leftover, then one tick per period.
   interval.resume();
+  assert.equal(interval.status, "paused"); // still held by the global pause
+  resumeAllSuperTimers();
   t.mock.timers.tick(60);
   assert.equal(ticks, 1);
 
@@ -953,7 +966,7 @@ test("start() on a timer that new already started warns once and points to creat
   assert.equal(timer.status, "running");
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /SuperTimeout\.start\(\) was ignored/);
-  assert.match(warnings[0], /already running/);
+  assert.match(warnings[0], /new already started this timer, and it is running/);
   assert.match(warnings[0], /SuperTimeout\.createStopped\(\)/);
 
   timer.pause();
@@ -965,7 +978,8 @@ test("start() on a timer that new already started warns once and points to creat
   assert.equal(iv.start(), false);
   assert.equal(warnings.length, 2);
   assert.match(warnings[1], /SuperInterval\.start\(\) was ignored/);
-  assert.match(warnings[1], /already paused/);
+  assert.match(warnings[1], /it is paused by its own pause\(\) \(resume\(\) releases its own pause\)/);
+  assert.match(warnings[1], /SuperInterval\.createStopped\(\)/);
   iv.clear();
   timer.clear();
 });
@@ -1019,4 +1033,399 @@ test("createStopped works when taken off its class", (t) => {
   assert.equal(iv.status, "idle");
   const timeout = ctx.SuperTimeout.createStopped.call(undefined, () => {}, 100);
   assert.equal(timeout instanceof ctx.SuperTimeout, true);
+});
+
+// [self, global, number of groups] from getPausedBy(), as a plain array in this realm.
+function holds(timer) {
+  const by = timer.getPausedBy();
+  return [by.self, by.global, by.groups.length];
+}
+
+test("a timer's own pause survives resumeAllSuperTimers()", (t) => {
+  const ctx = loadLibrary(t);
+  let calls = 0;
+  const timer = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+
+  t.mock.timers.tick(30);
+  assert.equal(timer.pause(), true);
+  ctx.pauseAllSuperTimers();
+  assert.deepEqual(holds(timer), [true, true, 0]);
+  ctx.resumeAllSuperTimers();
+  assert.equal(timer.status, "paused");
+  assert.deepEqual(holds(timer), [true, false, 0]);
+  t.mock.timers.tick(500);
+  assert.equal(calls, 0);
+
+  assert.equal(timer.resume(), true);
+  t.mock.timers.tick(69);
+  assert.equal(calls, 0);
+  t.mock.timers.tick(1);
+  assert.equal(calls, 1);
+});
+
+test("a plain resume() does not cancel the global pause, and pause() adds the timer's own hold", (t) => {
+  const ctx = loadLibrary(t);
+  let calls = 0;
+  const timer = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+
+  t.mock.timers.tick(40);
+  ctx.pauseAllSuperTimers();
+  assert.equal(timer.status, "paused");
+  assert.deepEqual(holds(timer), [false, true, 0]);
+  assert.equal(timer.resume(), false);
+  assert.equal(timer.status, "paused");
+
+  assert.equal(timer.pause(), true);
+  assert.equal(timer.pause(), false);
+  assert.deepEqual(holds(timer), [true, true, 0]);
+  ctx.resumeAllSuperTimers();
+  assert.equal(timer.status, "paused");
+  t.mock.timers.tick(500);
+  assert.equal(calls, 0);
+
+  assert.equal(timer.resume(), true);
+  assert.equal(timer.remainingTime, 60);
+  t.mock.timers.tick(60);
+  assert.equal(calls, 1);
+});
+
+test("timers created, started, or restarted during a global pause start paused", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  const fired = [];
+  const done = new ctx.SuperTimeout(() => fired.push("done"), 50);
+  t.mock.timers.tick(50);
+  const stopped = ctx.SuperTimeout.createStopped(() => fired.push("stopped"), 100);
+
+  ctx.pauseAllSuperTimers();
+  const fresh = new ctx.SuperTimeout(() => fired.push("fresh"), 100);
+  const iv = new ctx.SuperInterval(() => fired.push("iv"), 100);
+  assert.equal(stopped.start(), true);
+  done.restart();
+  for (const timer of [fresh, iv, stopped, done]) {
+    assert.equal(timer.status, "paused");
+    assert.deepEqual(holds(timer), [false, true, 0]);
+  }
+  assert.equal(fresh.remainingTime, 100);
+  assert.equal(done.remainingTime, 50);
+  assert.equal(ctx.getActiveSuperTimerCount(), 4);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(fired, ["done"]);
+
+  ctx.resumeAllSuperTimers();
+  t.mock.timers.tick(50);
+  assert.deepEqual(fired, ["done", "done"]);
+  t.mock.timers.tick(50);
+  assert.deepEqual(fired.slice(2).sort(), ["fresh", "iv", "stopped"]);
+  t.mock.timers.tick(100);
+  assert.equal(fired.filter((f) => f === "iv").length, 2);
+  iv.clear();
+  assert.deepEqual(warnings, []);
+});
+
+test("resume({ ignoreGlobalPause: true }) runs a timer through the current global pause only", (t) => {
+  const ctx = loadLibrary(t);
+  let calls = 0;
+  const timer = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+
+  ctx.pauseAllSuperTimers();
+  assert.equal(timer.resume({ ignoreGlobalPause: true }), true);
+  assert.equal(timer.status, "running");
+  assert.deepEqual(holds(timer), [false, false, 0]);
+  assert.equal(timer.resume({ ignoreGlobalPause: true }), false); // nothing left to change
+
+  // Calling pause-all again during the same global pause changes nothing.
+  ctx.pauseAllSuperTimers();
+  assert.equal(timer.status, "running");
+
+  // The exception lasts through pause(), a plain resume(), and restart() during the same global pause.
+  t.mock.timers.tick(30);
+  assert.equal(timer.pause(), true);
+  assert.deepEqual(holds(timer), [true, false, 0]);
+  assert.equal(timer.resume(), true);
+  assert.equal(timer.status, "running");
+  timer.restart();
+  assert.equal(timer.status, "running");
+  t.mock.timers.tick(100);
+  assert.equal(calls, 1);
+  timer.restart();
+  assert.equal(timer.status, "running");
+
+  // It ends with the global pause: the next global pause holds the timer again.
+  ctx.resumeAllSuperTimers();
+  assert.equal(timer.status, "running");
+  ctx.pauseAllSuperTimers();
+  assert.equal(timer.status, "paused");
+  assert.deepEqual(holds(timer), [false, true, 0]);
+  t.mock.timers.tick(500);
+  assert.equal(calls, 1);
+  ctx.resumeAllSuperTimers();
+  t.mock.timers.tick(100);
+  assert.equal(calls, 2);
+});
+
+test("resume({ ignoreGlobalPause: true }) releases the timer's own hold too", (t) => {
+  const ctx = loadLibrary(t);
+  const timer = new ctx.SuperInterval(() => {}, 100);
+  timer.pause();
+  ctx.pauseAllSuperTimers();
+  assert.deepEqual(holds(timer), [true, true, 0]);
+  assert.equal(timer.resume({ ignoreGlobalPause: true }), true);
+  assert.equal(timer.status, "running");
+  assert.deepEqual(holds(timer), [false, false, 0]);
+  timer.clear();
+});
+
+test("without a global pause, resume({ ignoreGlobalPause: true }) acts like resume() and carries nothing over", (t) => {
+  const ctx = loadLibrary(t);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  assert.equal(timer.resume({ ignoreGlobalPause: true }), false);
+  assert.equal(timer.resume({ ignoreGlobalPause: false }), false);
+  timer.pause();
+  assert.equal(timer.resume({ ignoreGlobalPause: true }), true);
+  assert.equal(timer.status, "running");
+
+  ctx.pauseAllSuperTimers();
+  assert.equal(timer.status, "paused");
+  assert.deepEqual(holds(timer), [false, true, 0]);
+  timer.clear();
+  ctx.resumeAllSuperTimers();
+});
+
+test("resume() rejects bad options in every state, and does nothing to idle timers", (t) => {
+  const ctx = loadLibrary(t);
+  const running = new ctx.SuperTimeout(() => {}, 100);
+  const idle = ctx.SuperTimeout.createStopped(() => {}, 100);
+  const cleared = new ctx.SuperInterval(() => {}, 100);
+  cleared.clear();
+  for (const timer of [running, idle, cleared]) {
+    for (const bad of [null, 5, "yes", true, [], { ignoreGlobalpause: true }, { ignoreGlobalPause: "yes" }, { ignoreGlobalPause: 1 }, { ignoreGlobalPause: undefined }, { ignoreGlobalPause: true, extra: 1 }]) {
+      assert.throws(() => timer.resume(bad), /resume\(\)/, JSON.stringify(bad));
+    }
+  }
+  ctx.pauseAllSuperTimers();
+  assert.equal(idle.resume({ ignoreGlobalPause: true }), false);
+  assert.equal(idle.status, "idle");
+  assert.equal(cleared.resume({ ignoreGlobalPause: true }), false);
+  ctx.resumeAllSuperTimers();
+  running.clear();
+});
+
+test("getPausedBy() returns a new frozen snapshot that cannot change the timer", (t) => {
+  const ctx = loadLibrary(t);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  ctx.pauseAllSuperTimers();
+  const a = timer.getPausedBy();
+  const b = timer.getPausedBy();
+  assert.notEqual(a, b);
+  assert.equal(Object.isFrozen(a), true);
+  assert.equal(Object.isFrozen(a.groups), true);
+  assert.equal(Array.isArray(a.groups), true);
+  assert.deepEqual(Object.keys(a), ["self", "global", "groups"]);
+  assert.throws(() => {
+    a.global = false;
+  });
+  assert.throws(() => {
+    a.groups.push("x");
+  });
+  assert.equal(timer.status, "paused");
+  assert.deepEqual(holds(timer), [false, true, 0]);
+  ctx.resumeAllSuperTimers();
+  assert.deepEqual(holds(timer), [false, false, 0]);
+
+  // Nothing holds idle, completed, or cleared timers, even during a global pause.
+  const idle = ctx.SuperTimeout.createStopped(() => {}, 100);
+  t.mock.timers.tick(100);
+  const cleared = new ctx.SuperTimeout(() => {}, 100);
+  cleared.clear();
+  ctx.pauseAllSuperTimers();
+  for (const other of [idle, timer, cleared]) {
+    assert.deepEqual(holds(other), [false, false, 0]);
+  }
+  ctx.resumeAllSuperTimers();
+});
+
+test("pause-all called from a timeout callback holds the other timers and new ones", (t) => {
+  const ctx = loadLibrary(t);
+  let otherCalls = 0;
+  let late;
+  const other = new ctx.SuperTimeout(() => {
+    otherCalls += 1;
+  }, 100);
+  new ctx.SuperTimeout(() => {
+    ctx.pauseAllSuperTimers();
+    late = new ctx.SuperTimeout(() => {
+      otherCalls += 1;
+    }, 10);
+  }, 50);
+
+  t.mock.timers.tick(50);
+  assert.equal(other.status, "paused");
+  assert.equal(late.status, "paused");
+  t.mock.timers.tick(500);
+  assert.equal(otherCalls, 0);
+  ctx.resumeAllSuperTimers();
+  t.mock.timers.tick(50);
+  assert.equal(otherCalls, 2);
+});
+
+test("restart() and clear() drop the timer's own pause, and the exception survives clear() then restart()", (t) => {
+  const ctx = loadLibrary(t);
+  let calls = 0;
+  const timer = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+  timer.pause();
+  timer.restart();
+  assert.equal(timer.status, "running");
+  assert.deepEqual(holds(timer), [false, false, 0]);
+  timer.pause();
+  timer.clear();
+  timer.restart();
+  assert.equal(timer.status, "running");
+
+  ctx.pauseAllSuperTimers();
+  timer.resume({ ignoreGlobalPause: true });
+  timer.clear();
+  timer.restart();
+  assert.equal(timer.status, "running"); // still exempt during the same global pause
+  t.mock.timers.tick(100);
+  assert.equal(calls, 1);
+  ctx.resumeAllSuperTimers();
+});
+
+test("start() on a new timer held by the global pause says what holds it and what releases it", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  ctx.pauseAllSuperTimers();
+  const held = new ctx.SuperTimeout(() => {}, 100);
+  assert.equal(held.start(), false);
+  assert.match(warnings[0], /^SuperTimeout\.start\(\) was ignored: new already started this timer, and it is paused by the global pause \(resumeAllSuperTimers\(\) ends the global pause\)\. Use SuperTimeout\.createStopped\(\)/);
+  assert.doesNotMatch(warnings[0], /own pause/);
+
+  const both = new ctx.SuperInterval(() => {}, 100);
+  both.pause();
+  both.start();
+  assert.match(warnings[1], /paused by its own pause\(\) and the global pause \(resume\(\) releases its own pause; resumeAllSuperTimers\(\) ends the global pause\)/);
+  assert.equal(warnings.length, 2);
+  ctx.resumeAllSuperTimers();
+  held.clear();
+  both.clear();
+});
+
+test("inside a regular interval tick, remainingTime is a full period, and pause() keeps it", (t) => {
+  const ctx = loadLibrary(t);
+  let ticks = 0;
+  let inside;
+  const iv = new ctx.SuperInterval(function () {
+    ticks += 1;
+    if (ticks === 1) {
+      inside = this.remainingTime;
+      this.pause();
+    }
+  }, 100);
+
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 1);
+  assert.equal(inside, 100); // the next tick is a full period away
+  assert.equal(iv.status, "paused");
+  assert.equal(iv.remainingTime, 100);
+
+  t.mock.timers.tick(500);
+  iv.resume();
+  t.mock.timers.tick(99);
+  assert.equal(ticks, 1); // no early tick right after resume()
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 2);
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 3);
+  iv.clear();
+});
+
+test("pauseAllSuperTimers() inside a regular interval tick keeps a full period for the next tick", (t) => {
+  const ctx = loadLibrary(t);
+  let ticks = 0;
+  const iv = new ctx.SuperInterval(() => {
+    ticks += 1;
+    if (ticks === 1) {
+      ctx.pauseAllSuperTimers();
+    }
+  }, 100);
+
+  t.mock.timers.tick(100);
+  assert.equal(iv.status, "paused");
+  assert.equal(iv.remainingTime, 100);
+
+  t.mock.timers.tick(500);
+  ctx.resumeAllSuperTimers();
+  t.mock.timers.tick(99);
+  assert.equal(ticks, 1);
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 2);
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 3);
+  iv.clear();
+});
+
+test("inside the catch-up tick after resume(), remainingTime is a full period, and pause() keeps it", (t) => {
+  const ctx = loadLibrary(t);
+  let ticks = 0;
+  let inside;
+  const iv = new ctx.SuperInterval(function () {
+    ticks += 1;
+    if (ticks === 1) {
+      inside = this.remainingTime;
+      this.pause();
+    }
+  }, 100);
+
+  t.mock.timers.tick(40);
+  iv.pause();
+  iv.resume();
+  t.mock.timers.tick(60); // the catch-up tick
+  assert.equal(ticks, 1);
+  assert.equal(inside, 100);
+  assert.equal(iv.status, "paused");
+  assert.equal(iv.remainingTime, 100);
+
+  t.mock.timers.tick(500);
+  iv.resume();
+  t.mock.timers.tick(99);
+  assert.equal(ticks, 1);
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 2);
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 3);
+  iv.clear();
+});
+
+test("a slow catch-up callback does not shift the ticks after it", (t) => {
+  const ctx = loadLibrary(t);
+  let ticks = 0;
+  const iv = new ctx.SuperInterval(() => {
+    ticks += 1;
+    if (ticks === 1) {
+      t.mock.timers.setTime(Date.now() + 30); // the catch-up callback "runs" for 30 ms
+    }
+  }, 100);
+
+  t.mock.timers.tick(40);
+  iv.pause();
+  iv.resume();
+  t.mock.timers.tick(60); // the catch-up tick begins here and its callback returns 30 ms later
+  assert.equal(ticks, 1);
+  assert.equal(iv.remainingTime, 70); // the period started when the catch-up tick began
+  t.mock.timers.tick(69);
+  assert.equal(ticks, 1);
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 2); // 100 ms after the catch-up tick began, not after its callback returned
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 3);
+  iv.clear();
 });

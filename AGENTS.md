@@ -65,7 +65,8 @@ Current names (unreleased 2.0.0, see `CHANGELOG.md`):
 - Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
 - Static factories: `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create an `"idle"` timer that waits for `start()`.
-- Instance methods: `start`, `pause`, `resume`, `clear`, `restart`. `start`, `pause`, and `resume` return `true` if they acted, `false` otherwise.
+- Instance methods: `start`, `pause`, `resume(options?)`, `clear`, `restart`, `getPausedBy`. `start`, `pause`, and `resume` return `true` if the call changed the timer's pause controls (or started it), `false` otherwise. `resume({ ignoreGlobalPause: true })` runs a timer through the current global pause. `getPausedBy()` returns a frozen `{ self, global, groups }` snapshot.
+- Pausing uses independent holds: a timer's own `pause()` and the global pause are separate, and the global pause lasts until `resumeAllSuperTimers()` (see `DESIGN_AND_DECISIONS.md`, “Pause model”).
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
 
 The 1.0 global list `listOfAllTickingSuperTimers` was removed by the confirmed 2.0 break (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not bring it back without a decision.
@@ -148,6 +149,7 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 ### Plans and review records
 
 - [TIMER_GROUPS_PLAN.md](TIMER_GROUPS_PLAN.md) — proposed timer-groups API and implementation plan; not approval to implement.
+- [TIMER_GROUPS_DESIGN_DISCUSSION.md](TIMER_GROUPS_DESIGN_DISCUSSION.md) — self-contained brief of the open timer-groups design discussion (pause model, options, proposed defaults); discussion only.
 - [BUG_HUNT_FINDINGS.md](BUG_HUNT_FINDINGS.md) — static-review risks and findings.
 
 ### Source, tests, and examples
