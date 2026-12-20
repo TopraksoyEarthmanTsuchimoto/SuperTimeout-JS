@@ -64,7 +64,8 @@ Current names (unreleased 2.0.0, see `CHANGELOG.md`):
 
 - Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
-- Instance methods: `pause`, `resume`, `clear`, `restart`.
+- Static factories: `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create an `"idle"` timer that waits for `start()`.
+- Instance methods: `start`, `pause`, `resume`, `clear`, `restart`. `start`, `pause`, and `resume` return `true` if they acted, `false` otherwise.
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
 
 The 1.0 global list `listOfAllTickingSuperTimers` was removed by the confirmed 2.0 break (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not bring it back without a decision.

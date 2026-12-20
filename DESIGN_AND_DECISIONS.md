@@ -108,7 +108,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - **Registry hidden.** Active timers live in a module-private `Set`. The 1.0 global `listOfAllTickingSuperTimers` is removed **without an alias**. `getActiveSuperTimerCount()` is the read-only view.
   - **Naming.** `resumeAllSuperTimers()` is the primary name, matching instance `.resume()`. `unpauseAllSuperTimers()` stays as a backward-compatible alias.
   - **`remainingTime` is a read-only getter.** It counts down live while running (clamped to `[0, delay]`), holds the saved leftover while paused, equals `delay` while idle, and is `0` once completed or cleared.
-  - **Explicit status.** Read-only `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`; `"idle"` is internal and never seen from outside, because the constructor and `restart()` switch straight to `"running"`), `delay`, and `isPaused` getters. Native handles are no longer used as lifecycle flags.
+  - **Explicit status.** Read-only `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`; `"idle"` is internal and never seen from outside, because the constructor and `restart()` switch straight to `"running"`), `delay`, and `isPaused` getters. *(`"idle"` became visible with `createStopped()`; see “Keep auto-start, add `createStopped()` and `start()`”.)* Native handles are no longer used as lifecycle flags.
   - **Private internals.** Internal state uses `#` private fields. Shared internal hooks use module-private symbols. The `_start` / `_set` / `_reset` / `_getLost` methods and the public `timeoutID` / `intervalID` / `startTime` fields are gone.
   - **Shared base class.** `SuperTimeout` and `SuperInterval` both extend an internal `SuperTimer`. `interval instanceof SuperTimeout` is now `false`.
   - **Delay validation.** The delay must be a finite number greater than `0` and at most `2147483647` ms, and it is rounded up with `Math.ceil`. Values out of range throw an `Error`; they are not capped. `0` stays rejected, unlike native `setTimeout`.
@@ -193,6 +193,28 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:**
   - Bugs in specific old versions would go unnoticed.
   - Any newer feature still needs a check against the tables before it is used.
+
+### 2026-12-20 — Keep auto-start, add `createStopped()` and `start()`
+
+- **Choice:**
+  - `new SuperTimeout(...)` and `new SuperInterval(...)` still start at once, like native timers.
+  - `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` take the constructor's arguments and return a timer in the `"idle"` status. Bad arguments still throw at creation.
+  - Idle timers are not active: pause-all, resume-all, and `getActiveSuperTimerCount()` ignore them. `pause()` and `resume()` do nothing to them. `clear()` cancels them and `restart()` starts them.
+  - `start()` starts an idle timer and does nothing in any other status.
+  - `start()`, `pause()`, and `resume()` return `true` if they acted and `false` if they did nothing. `clear()` and `restart()` always act and still return nothing.
+  - `start()` prints one `console.warn` per timer when the call is probably a mistake: the timer is running or paused because `new` started it, or it has completed or been cleared (the message points to `createStopped()` or `restart()`). A repeated `start()` on a timer started by `start()` or `restart()` stays silent. `pause()` and `resume()` never warn, because pause-all and resume-all call them on timers already in that state.
+- **Alternatives considered:**
+  - Keeping auto-start only and documenting `clear()` then `restart()` as the way to start later.
+  - A trailing options object: ruled out, because extra constructor arguments go to the callback.
+  - Options in the delay slot (`{ delay, autoStart: false }`).
+  - The name `prepare()`.
+  - Making `start()` required: would silently stop every existing `new SuperTimeout(...)`.
+  - Throwing, or only returning `true` / `false`, when `start()` is ignored. A return value alone does not reach the caller who believes `new` creates a stopped timer, because that caller does not check it.
+- **Compatibility impact:** None within the floor. Static methods, rest parameters, and `console.warn` (feature-checked) are far older than Chrome 96 / Firefox 115. The change is additive for existing callers.
+- **Why:** An app can set a timer up early and start it later without the next resume-all starting it by accident.
+- **Consequence:**
+  - `"idle"` is now a visible status.
+  - `TIMER_GROUPS_PLAN.md`'s `{ group }` constructor argument conflicts with the extra-arguments decision. `createStopped()`, then joining a group, then `start()`, is one way out, to settle when groups are taken up.
 
 ---
 

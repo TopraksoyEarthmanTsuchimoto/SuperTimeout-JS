@@ -51,19 +51,35 @@ To control a timer individually, save it in a variable:
 const oneParticularTimer = new SuperTimeout(doSomething, 3000);
 ```
 You can then call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on it.
+
+### Creating a timer that waits
+A timer made with `new` starts at once. To set one up now and start it later, use `createStopped`, which takes the same arguments:
+```
+const hintTimer = SuperTimeout.createStopped(showHint, 5000, "lesson 3");
+// ...later, for example when the user taps Start:
+hintTimer.start();
+```
+`SuperInterval.createStopped()` works the same way. Until `.start()` is called, the timer's `status` is `"idle"`, and `pauseAllSuperTimers()` and `resumeAllSuperTimers()` leave it alone. `.pause()` and `.resume()` do nothing to it either. `.restart()` also starts it, and `.clear()` cancels it.
 ## Methods
-Call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on either timer type.
+Call `.start()`, `.pause()`, `.resume()`, `.clear()`, or `.restart()` on either timer type.
+
+`.start()`, `.pause()`, and `.resume()` return `true` if they did something and `false` if the timer was in a state where the call does nothing:
+* `.start()` only starts an `"idle"` timer, one made with `createStopped`.
+* `.pause()` only pauses a running timer.
+* `.resume()` only resumes a paused timer.
+
+Calling `.start()` on a timer that `new` already started, or on one that has completed or been cleared, is usually a mistake, so it also prints one warning (`console.warn`) for that timer. Calling `.start()` again on a timer you started with `.start()` or `.restart()` stays silent. `.pause()` and `.resume()` never warn, so pausing or resuming twice is harmless.
 ## Properties
 `remainingTime` gives the timer's remaining time in milliseconds. It is a whole number, rounded up. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
 
 Remaining time is measured with `performance.now()`, or `Date.now()` where `performance.now()` is not available. With `performance.now()`, changing the computer's clock does not change the remaining time. In background tabs and while the device sleeps, timers behave the way the browser or Node makes them behave. SuperTimeout cannot make them fire on time there.
 
 These read-only properties are also available on both timer types:
-* `status`: `"running"`, `"paused"`, `"cleared"`, or `"completed"`.
+* `status`: `"idle"` (made with `createStopped` and not started yet), `"running"`, `"paused"`, `"cleared"`, or `"completed"`.
 * `delay`: the delay in milliseconds, rounded up to a whole number.
 * `isPaused`: `true` while the timer is paused.
 
-`getActiveSuperTimerCount()` returns how many timers are currently running or paused.
+`getActiveSuperTimerCount()` returns how many timers are currently running or paused. Idle timers are not counted.
 
 The delay must be a number greater than `0` and no larger than `2147483647` (about 24.8 days). Any other value throws an error.
 

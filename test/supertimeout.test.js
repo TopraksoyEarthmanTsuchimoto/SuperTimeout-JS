@@ -35,6 +35,12 @@ function loadLibrary(t, { performance = "fake" } = {}) {
   return ctx;
 }
 
+function captureWarnings(ctx) {
+  const warnings = [];
+  ctx.console = { warn: (message) => warnings.push(message) };
+  return warnings;
+}
+
 function withWallClockOffset(ctx, offsetMs, fn) {
   const original = ctx.Date.now;
   ctx.Date.now = () => ctx.mockedNow() + offsetMs;
@@ -811,4 +817,206 @@ test("without performance.now the library falls back to Date.now", (t) => {
     assert.equal(calls, 1);
     t.mock.timers.reset();
   }
+});
+
+test("createStopped makes an idle timer that pause-all, resume-all, pause, and resume leave alone", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  let calls = 0;
+  const timer = ctx.SuperTimeout.createStopped(() => {
+    calls += 1;
+  }, 100);
+
+  assert.equal(timer instanceof ctx.SuperTimeout, true);
+  assert.equal(timer.status, "idle");
+  assert.equal(timer.remainingTime, 100);
+  assert.equal(timer.isPaused, false);
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+
+  ctx.pauseAllSuperTimers();
+  ctx.resumeAllSuperTimers();
+  assert.equal(timer.pause(), false);
+  assert.equal(timer.resume(), false);
+  t.mock.timers.tick(1000);
+  assert.equal(timer.status, "idle");
+  assert.equal(timer.remainingTime, 100);
+  assert.equal(calls, 0);
+  assert.deepEqual(warnings, []);
+});
+
+test("start() runs a stopped timer for its full delay, with extra arguments and this as the timer", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  const calls = [];
+  const timer = ctx.SuperTimeout.createStopped(function (...args) {
+    calls.push({ self: this, args });
+  }, 100, "a", 2);
+
+  t.mock.timers.tick(500);
+  assert.equal(timer.start(), true);
+  assert.equal(timer.status, "running");
+  assert.equal(ctx.getActiveSuperTimerCount(), 1);
+
+  // A second start() on a timer that start() started is ignored without a warning.
+  assert.equal(timer.start(), false);
+  t.mock.timers.tick(40);
+  ctx.pauseAllSuperTimers();
+  assert.equal(timer.start(), false);
+  ctx.resumeAllSuperTimers();
+  t.mock.timers.tick(59);
+  assert.equal(calls.length, 0);
+  t.mock.timers.tick(1);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].self, timer);
+  assert.deepEqual(calls[0].args, ["a", 2]);
+  assert.equal(timer.status, "completed");
+  assert.deepEqual(warnings, []);
+});
+
+test("SuperInterval.createStopped ticks only after start()", (t) => {
+  const ctx = loadLibrary(t);
+  let ticks = 0;
+  const iv = ctx.SuperInterval.createStopped(() => {
+    ticks += 1;
+  }, 100);
+  assert.equal(iv instanceof ctx.SuperInterval, true);
+  assert.equal(iv.status, "idle");
+  t.mock.timers.tick(300);
+  assert.equal(ticks, 0);
+
+  assert.equal(iv.start(), true);
+  t.mock.timers.tick(99);
+  assert.equal(ticks, 0);
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 1);
+  t.mock.timers.tick(200);
+  assert.equal(ticks, 3);
+  iv.clear();
+});
+
+test("clear() and restart() work on a stopped timer", (t) => {
+  const ctx = loadLibrary(t);
+  let calls = 0;
+  const cleared = ctx.SuperTimeout.createStopped(() => {
+    calls += 1;
+  }, 100);
+  cleared.clear();
+  assert.equal(cleared.status, "cleared");
+  assert.equal(cleared.remainingTime, 0);
+
+  const restarted = ctx.SuperTimeout.createStopped(() => {
+    calls += 1;
+  }, 100);
+  restarted.restart();
+  assert.equal(restarted.status, "running");
+  assert.equal(ctx.getActiveSuperTimerCount(), 1);
+  t.mock.timers.tick(100);
+  assert.equal(calls, 1);
+});
+
+test("createStopped validates like the constructor, and a failed call does not stop the next new timer", (t) => {
+  const ctx = loadLibrary(t);
+  assert.throws(() => ctx.SuperTimeout.createStopped(null, 100), /valid callback function/);
+  assert.throws(() => ctx.SuperInterval.createStopped(() => {}, NaN), /finite number/);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  assert.equal(timer.status, "running");
+  timer.clear();
+});
+
+test("pause() and resume() return whether they did something, and never warn", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  for (const Timer of [ctx.SuperTimeout, ctx.SuperInterval]) {
+    const timer = new Timer(() => {}, 100);
+    assert.equal(timer.resume(), false);
+    assert.equal(timer.pause(), true);
+    assert.equal(timer.pause(), false);
+    assert.equal(timer.resume(), true);
+    assert.equal(timer.resume(), false);
+    timer.clear();
+    assert.equal(timer.pause(), false);
+    assert.equal(timer.resume(), false);
+    assert.equal(timer.clear(), undefined);
+    assert.equal(timer.restart(), undefined);
+    timer.clear();
+  }
+  // pause() and resume() never warn, so pause-all and resume-all stay quiet.
+  assert.deepEqual(warnings, []);
+});
+
+test("start() on a timer that new already started warns once and points to createStopped", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+
+  assert.equal(timer.start(), false);
+  assert.equal(timer.status, "running");
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /SuperTimeout\.start\(\) was ignored/);
+  assert.match(warnings[0], /already running/);
+  assert.match(warnings[0], /SuperTimeout\.createStopped\(\)/);
+
+  timer.pause();
+  assert.equal(timer.start(), false);
+  assert.equal(warnings.length, 1); // at most once per timer
+
+  const iv = new ctx.SuperInterval(() => {}, 100);
+  iv.pause();
+  assert.equal(iv.start(), false);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[1], /SuperInterval\.start\(\) was ignored/);
+  assert.match(warnings[1], /already paused/);
+  iv.clear();
+  timer.clear();
+});
+
+test("start() on a completed or cleared timer warns and points to restart()", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+
+  const completed = ctx.SuperTimeout.createStopped(() => {}, 100);
+  completed.start();
+  t.mock.timers.tick(100);
+  assert.equal(completed.start(), false);
+  assert.equal(completed.status, "completed");
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /has completed/);
+  assert.match(warnings[0], /restart\(\)/);
+
+  const cleared = new ctx.SuperInterval(() => {}, 100);
+  cleared.clear();
+  assert.equal(cleared.start(), false);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[1], /has been cleared/);
+});
+
+test("after restart() a repeated start() is not treated as a mistake", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  timer.restart();
+  assert.equal(timer.start(), false);
+  assert.deepEqual(warnings, []);
+  timer.clear();
+});
+
+test("start() warnings do not throw when console or console.warn is missing", (t) => {
+  for (const consoleValue of [undefined, {}]) {
+    const ctx = loadLibrary(t);
+    ctx.console = consoleValue;
+    const timer = new ctx.SuperTimeout(() => {}, 100);
+    assert.doesNotThrow(() => timer.start());
+    timer.clear();
+    t.mock.timers.reset();
+  }
+});
+
+test("createStopped works when taken off its class", (t) => {
+  const ctx = loadLibrary(t);
+  const { createStopped } = ctx.SuperInterval;
+  const iv = createStopped(() => {}, 100);
+  assert.equal(iv instanceof ctx.SuperInterval, true);
+  assert.equal(iv.status, "idle");
+  const timeout = ctx.SuperTimeout.createStopped.call(undefined, () => {}, 100);
+  assert.equal(timeout instanceof ctx.SuperTimeout, true);
 });

@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `resumeAllSuperTimers()` as the consistent counterpart to `pauseAllSuperTimers()` (keeping `unpauseAllSuperTimers()` as a backward-compatible alias).
 - `getActiveSuperTimerCount()` read-only helper.
 - Extra constructor arguments are passed to the callback, like native `setTimeout(callback, delay, ...args)`: `new SuperTimeout(callback, delay, arg1, arg2)`. The same values are passed on every call, including after `restart()` and on every interval tick. Inside the callback, `this` is still the timer.
+- `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create a timer that waits in the `"idle"` status until `.start()` is called. Pause-all, resume-all, and `getActiveSuperTimerCount()` ignore idle timers.
+- `.start()` method. `.start()`, `.pause()`, and `.resume()` return `true` if they acted and `false` if the call did nothing. `.start()` on a timer that `new` already started, or on a completed or cleared one, also prints one `console.warn` per timer.
 - Public read-only getters `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`), `delay`, and `isPaused`.
 - Automated test suite in `test/supertimeout.test.js` using Node's built-in `node:test` runner and `mock.timers`.
 - GitHub Actions workflow (`.github/workflows/test.yml`) that runs the tests on Node 22, 24, and 26 for every push and pull request.

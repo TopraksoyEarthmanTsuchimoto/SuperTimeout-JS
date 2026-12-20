@@ -62,9 +62,11 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
   - `_start`, `_set`, `_reset`, `_getLost` can be called from outside and skip public guards.
   - Use `#` private fields/methods (or a closure) so the public API is only constructor, `pause`, `resume`, `clear`, `restart`, and remaining-time.
 
-- [ ] **Decide auto-start vs explicit `start()`**
+- [x] **Decide auto-start vs explicit `start()`**
   - Today construction starts the timer immediately. That matches native `setTimeout`, but makes tests and “create then pause” awkward.
   - Keep auto-start for compatibility, or add an option. Do not leave it implicit in comments only.
+  - Done (2026-12-20): `new` still starts at once. `SuperTimeout.createStopped()` / `SuperInterval.createStopped()` make an idle timer that waits for the new `start()`. `start()`, `pause()`, and `resume()` return `true` / `false`, and `start()` warns once per timer on probable mistakes (decision logged in `DESIGN_AND_DECISIONS.md`; 11 new tests).
+  - Note for groups: `TIMER_GROUPS_PLAN.md` proposes `new SuperTimeout(fn, 5000, { group })`, which the extra-arguments decision rules out, because that object would go to the callback. `createStopped()`, then adding the timer to its group, then `start()`, is one way out. Settle it when groups are taken up.
 
 - [x] **Registry should not be a public `var`**
   - `listOfAllTickingSuperTimers` was a global array. Two copies of the 1.0 script threw. Any widget on the page could pause every other widget’s timers. Callers (and the demos) poked the array directly.
@@ -163,7 +165,7 @@ Without this section, the bug fixes will regress.
   - Verify the shipped library uses no DOM globals (`window`, `document`), runs in both Node and browsers, and stays within the `DESIGN_AND_DECISIONS.md` floor (Chrome 96 / Firefox 115).
   - Done (2026-12-20):
     - **Globals used:** `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, `Date`, `globalThis`, plus `performance` and `console` only behind feature checks. No `window`, `document`, `self`, `navigator`, or Node-only names. The test “the library uses no DOM or Node-only globals and runs without them” keeps it that way.
-    - **Newest features used, with the first versions that have them:** `#` private fields (Chrome 74 / Firefox 90) and `globalThis` (Chrome 71 / Firefox 65). Everything else is older: `class`, getters, symbol-named methods, rest and spread, `for…of`, `Set`, `Symbol.for`, `Number.isFinite`, `Object.freeze` / `defineProperty`, and `performance.now()`. No `#` methods, `?.`, `??`, or `static` blocks. All of this is within Chrome 96 / Firefox 115.
+    - **Newest features used, with the first versions that have them:** `#` private fields (Chrome 74 / Firefox 90) and `globalThis` (Chrome 71 / Firefox 65). Everything else is older: `class`, getters, static methods, symbol-named methods, rest and spread, `for…of`, `Set`, `Symbol.for`, `Number.isFinite`, `Object.freeze` / `defineProperty`, and `performance.now()`. No `#` methods, `?.`, `??`, or `static` blocks. All of this is within Chrome 96 / Firefox 115.
     - **Runs in:** Node 22.24, 24.24, and 26.15 (full test suite), and in headless Chrome 159, Edge 159, and Firefox 162, both in a page and in a Web Worker, which has no `window` or `document`. Each browser run loaded the real file twice, kept the first copy, and checked pause-all, resume-all, callback arguments, and timing.
     - **Not tested:** the actual floor browsers (Chrome 96 / Samsung Internet 17, Firefox 115). The floor claim rests on the feature list above, as decided in `DESIGN_AND_DECISIONS.md` (“Verify the floor from documented feature support”). Node below 22 is not tested either. The syntax needs Node 12+, and Node below 16 uses the `Date.now()` fallback.
 

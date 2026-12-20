@@ -9,12 +9,18 @@
 
   const VERSION = "2.0.0-dev";
 
+  function warn(message) {
+    if (typeof console !== "undefined" && console && typeof console.warn === "function") {
+      console.warn(message);
+    }
+  }
+
   // If another copy already loaded, keep it so every timer stays in one registry.
   const kLoaded = Symbol.for("SuperTimeout-JS");
   const loaded = global[kLoaded];
   if (loaded) {
-    if (loaded.version !== VERSION && typeof console !== "undefined" && typeof console.warn === "function") {
-      console.warn("SuperTimeout-JS " + VERSION + " was loaded after " + loaded.version + "; keeping " + loaded.version + ".");
+    if (loaded.version !== VERSION) {
+      warn("SuperTimeout-JS " + VERSION + " was loaded after " + loaded.version + "; keeping " + loaded.version + ".");
     }
     return;
   }
@@ -36,6 +42,19 @@
   const kOnTickFinally = Symbol("onTickFinally");
   const kOnCatchupFinally = Symbol("onCatchupFinally");
   const kGetDelay = Symbol("getDelay");
+  const kAutoStart = Symbol("autoStart");
+
+  // Set only while createStopped() runs the constructor; the constructor consumes it first.
+  let nextStartsStopped = false;
+
+  function createStopped(Timer, callback, delay, args) {
+    nextStartsStopped = true;
+    try {
+      return new Timer(callback, delay, ...args);
+    } finally {
+      nextStartsStopped = false;
+    }
+  }
 
   class SuperTimer {
     #callback;
@@ -45,8 +64,13 @@
     #remainingTime;
     #status = "idle"; // "idle" | "running" | "paused" | "cleared" | "completed"
     #token = 0;
+    #createdStopped;
+    #autoStarted = false; // running or paused only because the constructor started it
+    #warnedStart = false;
 
     constructor(callback, delay, args) {
+      this.#createdStopped = nextStartsStopped;
+      nextStartsStopped = false;
       if (typeof callback !== "function") {
         throw new Error("SuperTimer needs a valid callback function");
       }
@@ -100,6 +124,13 @@
       this[kSchedule](false, this.#token, this.#remainingTime);
     }
 
+    [kAutoStart]() {
+      if (!this.#createdStopped) {
+        this[kStart]();
+        this.#autoStarted = true;
+      }
+    }
+
     [kGetDelay]() {
       return this.#delay;
     }
@@ -137,29 +168,57 @@
       }
     }
 
+    start() {
+      if (this.#status === "idle") {
+        this.#autoStarted = false;
+        this[kStart]();
+        return true;
+      }
+
+      // Warn only where the call is probably a mistake, at most once per timer.
+      const name = this instanceof SuperInterval ? "SuperInterval" : "SuperTimeout";
+      let reason = null;
+      if (this.#status === "completed") {
+        reason = "it has completed; use restart() to run it again";
+      } else if (this.#status === "cleared") {
+        reason = "it has been cleared; use restart() to run it again";
+      } else if (this.#autoStarted) {
+        reason = "it is already " + this.#status + ": timers made with new start at once. Use " +
+          name + ".createStopped() for a timer that waits for start()";
+      }
+      if (reason !== null && !this.#warnedStart) {
+        this.#warnedStart = true;
+        warn(name + ".start() was ignored because " + reason + ".");
+      }
+      return false;
+    }
+
     pause() {
       if (this.#status !== "running") {
-        return;
+        return false;
       }
 
       this[kClearNative]();
       // Clamp to [0, delay]; 0 means due immediately (fires on next macrotask when resumed).
       this.#remainingTime = this.remainingTime;
       this.#status = "paused";
+      return true;
     }
 
     resume() {
       if (this.#status !== "paused") {
-        return;
+        return false;
       }
 
       this.#token += 1;
       this.#status = "running";
       this.#startTime = now();
       this[kSchedule](true, this.#token, this.#remainingTime);
+      return true;
     }
 
     restart() {
+      this.#autoStarted = false;
       this.#token += 1;
       this[kClearNative]();
       this.#startTime = null;
@@ -179,11 +238,16 @@
   }
 
   class SuperTimeout extends SuperTimer {
+    // Falls back to SuperTimeout when called without its class, e.g. after destructuring.
+    static createStopped(callback, delay, ...args) {
+      return createStopped(typeof this === "function" ? this : SuperTimeout, callback, delay, args);
+    }
+
     #timeoutID = null;
 
     constructor(callback, delay, ...args) {
       super(callback, delay, args);
-      this[kStart]();
+      this[kAutoStart]();
     }
 
     [kClearNative]() {
@@ -205,12 +269,17 @@
   }
 
   class SuperInterval extends SuperTimer {
+    // Falls back to SuperInterval when called without its class, e.g. after destructuring.
+    static createStopped(callback, delay, ...args) {
+      return createStopped(typeof this === "function" ? this : SuperInterval, callback, delay, args);
+    }
+
     #timeoutID = null;
     #intervalID = null;
 
     constructor(callback, delay, ...args) {
       super(callback, delay, args);
-      this[kStart]();
+      this[kAutoStart]();
     }
 
     [kClearNative]() {
