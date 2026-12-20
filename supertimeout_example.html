@@ -5,7 +5,7 @@
     <meta name="description" content="Test the pausable version of setTimeout()">
     <meta name="author" content="Manheart Earthman">
     
-    <script src="https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/supertimeout.js">/*Pausable timeouts and intervals*/</script>
+    <script src="./supertimeout.js">/*Pausable timeouts and intervals*/</script>
 
     <style>
       .progressBar{
@@ -69,7 +69,7 @@ function myFunction3() {
 
 
 
-// Create a new SuperTimeout (automatically added to listOfAllTickingSuperTimers)
+// Create a new SuperTimeout (automatically enlisted in active timers)
 new SuperTimeout(myFunction1, 5000); // Unnamed
 new SuperTimeout(myFunction2, 6000); // Unnamed
 const markedTimeout = new SuperTimeout(myFunction3, 7000);
@@ -77,21 +77,21 @@ const markedTimeout = new SuperTimeout(myFunction3, 7000);
 
 
 function myPauseFunction() {
-    // Iterates through listOfAllTickingSuperTimers to pause all SuperTimers
     pauseAllSuperTimers();
-    if(listOfAllTickingSuperTimers.length == 0) {display0.innerHTML = "No timeouts to be paused";}
-    else if(listOfAllTickingSuperTimers.length == 1){display0.innerHTML = "There is " + listOfAllTickingSuperTimers.length + " timeout that is now paused";}
-    else {display0.innerHTML = "All " + listOfAllTickingSuperTimers.length + " timeouts are paused";}
+    const activeCount = getActiveSuperTimerCount();
+    if(activeCount == 0) {display0.innerHTML = "No timeouts to be paused";}
+    else if(activeCount == 1){display0.innerHTML = "There is " + activeCount + " timeout that is now paused";}
+    else {display0.innerHTML = "All " + activeCount + " timeouts are paused";}
     bar1.style.animationPlayState = "paused";
     bar2.style.animationPlayState = "paused";
     bar3.style.animationPlayState = "paused";
 }
 function myResumeFunction() {
-    // Iterates through listOfAllTickingSuperTimers to unpause all SuperTimers
-    unpauseAllSuperTimers();
-    if(listOfAllTickingSuperTimers.length == 0) {display0.innerHTML = "No timeouts to be unpaused";}
-    else if(listOfAllTickingSuperTimers.length == 1){display0.innerHTML = "There is " + listOfAllTickingSuperTimers.length + " timeout that is now unpaused";}
-    else {display0.innerHTML = "All " + listOfAllTickingSuperTimers.length + " timeouts are unpaused";}
+    resumeAllSuperTimers();
+    const activeCount = getActiveSuperTimerCount();
+    if(activeCount == 0) {display0.innerHTML = "No timeouts to be resumed";}
+    else if(activeCount == 1){display0.innerHTML = "There is " + activeCount + " timeout that is now resumed";}
+    else {display0.innerHTML = "All " + activeCount + " timeouts are resumed";}
     bar1.style.animationPlayState = "running";
     bar2.style.animationPlayState = "running";
     bar3.style.animationPlayState = "running";

@@ -63,7 +63,7 @@ Until we record a different decision, treat the **feature floor** as the *weakes
 | Out of scope | **Internet Explorer (all versions)** | Does not concern this project |
 | Not in the floor unless we decide otherwise | **Safari 5 for Windows** | Abandoned; current source already uses ES6 `class` |
 
-So: **Chrome 96-level JavaScript** is the conservative Chromium bar; **Firefox 115** is the Gecko bar. Anything that needs Chrome 110+, Firefox 116+, or native private fields in *all* engines must be called out as a compatibility sacrifice (or limited to an optional modern build).
+So: **Chrome 96-level JavaScript** is the conservative Chromium bar; **Firefox 115** is the Gecko bar. Anything that needs Chrome 110+ or Firefox 116+ must be called out as a compatibility sacrifice (or limited to an optional modern build). Native `#` private fields and methods (Chrome 84+ / Firefox 90+) are within this floor.
 
 ---
 
@@ -95,6 +95,14 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Choice:** Evaluate every change against Windows 7 (latest available updates) and Android 6.0. Prefer not breaking the last **in-scope** browsers those OS versions can run. **Internet Explorer is an exception and does not concern this project.**
 - **Why:** Commercial quality includes machines that cannot move to Windows 10+ or Android 7+. IE is not a target; the shipped file already uses ES6 `class`.
 - **Consequence:** Modern syntax and APIs are allowed in *tooling* more freely than in *shipped* JS. Compatibility-breaking modernizations (other than IE) need an explicit entry in this log after an advisor briefing. Breaking IE needs neither a briefing nor a workaround.
+
+### 2026-12-20 — Adopt Community Source-Available License
+
+- **Choice:** Use the custom Community Source-Available License in `LICENSE` (free for individuals, schools/non-profits, and organizations with fewer than 10 people; separate Large Organization License required for 10+ person organizations).
+- **Alternatives considered:** Standard OSI permissive licenses (e.g., MIT, Apache-2.0).
+- **Compatibility impact:** None (legal/packaging metadata only).
+- **Why:** Aligns `SuperTimeout-JS` with the author’s licensing model across projects (`Glyphbridge-FontLab-MCP` and the font distribution license draft).
+- **Consequence:** `package.json` should use `"license": "SEE LICENSE IN LICENSE"` rather than an SPDX open-source identifier, and redistributed/bundled copies must retain `LICENSE`.
 
 ---
 

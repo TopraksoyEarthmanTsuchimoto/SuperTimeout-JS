@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to `SuperTimeout-JS` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased] (targeting 2.0.0)
+
+### Breaking Changes
+- **Hidden timer registry:** Removed the public `listOfAllTickingSuperTimers` global array. Active timers are now tracked in a private `Set`; use `getActiveSuperTimerCount()` for read-only inspection.
+- **Live `remainingTime` getter:** `remainingTime` is now a read-only getter returning live remaining milliseconds while running (clamped to `[0, delay]`), the saved leftover while paused, `delay` while idle, and `0` when completed or cleared.
+- **Private instance internals:** Replaced `_`-prefixed internal methods (`_start`, `_set`, `_reset`, `_getLost`) and exposed state fields (`timeoutID`, `intervalID`, `startTime`) with `#` private fields and module-private symbols.
+- **Shared base class:** `SuperInterval` no longer inherits from `SuperTimeout` (`interval instanceof SuperTimeout` is now `false`); both extend an internal `SuperTimer` base class.
+- **Stricter delay validation:** Non-finite numbers (`NaN`, `Infinity`, `-Infinity`) and delays above `2147483647` ms (32-bit signed timer limit) now throw an `Error`.
+
+### Added
+- `resumeAllSuperTimers()` as the consistent counterpart to `pauseAllSuperTimers()` (keeping `unpauseAllSuperTimers()` as a backward-compatible alias).
+- `getActiveSuperTimerCount()` read-only helper.
+- Public read-only getters `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`), `delay`, and `isPaused`.
+- Automated test suite in `test/supertimeout.test.js` using Node's built-in `node:test` runner and `mock.timers`.
+- Community Source-Available License in `LICENSE`.
+
+### Fixed
+- `SuperTimeout` now marks `"completed"` and delists before invoking its callback, so `this.restart()` inside the completion callback re-enlists properly.
+- Added `try ... finally` around `SuperInterval` callbacks so throwing callbacks do not corrupt `startTime` or skip interval rescheduling.
+- Guarded `SuperInterval` catch-up `resume()` and steady ticks with a generation token so calling `pause()`, `clear()`, or `restart()` inside a callback is respected.
+- Clamped `remainingTime` to `[0, delay]` on `pause()` to avoid negative delays after tab throttling or GC pauses.
+- `pauseAllSuperTimers()` and `resumeAllSuperTimers()` now iterate over a snapshot of active timers.
+- Updated `supertimeout_example.html` and `superinterval_example.html` to load local `./supertimeout.js` and use `getActiveSuperTimerCount()` / `resumeAllSuperTimers()`.
+
+## [1.0.0] - 2024
+
+### Added
+- Initial release with `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers()`, `unpauseAllSuperTimers()`, and `listOfAllTickingSuperTimers`.

@@ -10,40 +10,45 @@ This file is the working list. Check items off as they land. Do not treat a demo
 
 These are real state-machine bugs. The library is not reliable until they are gone.
 
-- [ ] **Restart from the completion callback**
+- [x] **Restart from the completion callback**
   - Today SuperTimeout nulls the id, runs `callback()`, then `_getLost()`.
   - If the callback calls `this.restart()`, restart thinks the instance is still in `listOfAllTickingSuperTimers` and does not re-add it. Then `_getLost()` removes the *new* ticking timer.
   - Result: the timer runs but `pauseAllSuperTimers()` / `unpauseAllSuperTimers()` ignore it.
   - Fix: remove from the list *before* the callback, or treat “completed” as a first-class state so restart always re-enlists.
 
-- [ ] **Throwing callbacks**
+- [x] **Throwing callbacks**
   - SuperTimeout: if `callback()` throws, `_getLost()` never runs. Dead instances stay in the global list forever.
   - SuperInterval: if `callback()` throws, `startTime` is not updated. The next pause uses a stale start time and `remainingTime` goes wrong.
   - Fix: run cleanup / `startTime` updates in `finally`. Decide whether a throw stops an interval or only that tick (document it).
 
-- [ ] **Re-entrancy from inside callbacks**
+- [x] **Re-entrancy from inside callbacks**
   - SuperInterval resume catch-up does `callback()` then `_set()` then `remainingTime = delay`.
   - If the callback calls `pause()`, `clear()`, or `restart()`, `_set()` still runs afterward. You can be “paused” while a new `setInterval` is ticking.
   - Fix: make pause / resume / clear / restart / fire atomic. After a callback, re-read state and do not start a timer that the callback already cancelled.
 
-- [ ] **`remainingTime` can go negative and then keep shrinking**
+- [x] **`remainingTime` can go negative and then keep shrinking**
   - `pause()` always does `remainingTime -= elapsed` with no clamp.
   - Background-tab throttling, a long GC pause, or pausing after a tick should have fired all make `elapsed > remainingTime`.
   - Resume then calls `setTimeout` with a negative delay. Repeated pause/resume without a full reset compounds this.
   - Fix: clamp to `[0, delay]`. Treat `0` as “fire on next resume” or “already due,” and document which.
 
-- [ ] **Invalid delays (`NaN`, `Infinity`)**
+- [x] **Invalid delays (`NaN`, `Infinity`, 32-bit overflow)**
   - `typeof NaN === "number"` and `NaN <= 0` is false, so `Math.ceil(NaN)` becomes the delay. `Infinity` also passes.
-  - Fix: reject non-finite numbers. Decide whether `delay === 0` is allowed (native `setTimeout` allows it; this library currently does not).
+  - Native `setTimeout` / `setInterval` use a 32-bit signed integer (`2147483647` ms, ~24.8 days); larger delays silently overflow and fire immediately.
+  - Fix: reject non-finite numbers and decide how to handle `> 2147483647` (reject or cap). Decide whether `delay === 0` is allowed (native `setTimeout` allows it; this library currently does not).
 
-- [ ] **Stale timer ids used as lifecycle flags**
+- [x] **Stale timer ids used as lifecycle flags**
   - After pause, SuperTimeout keeps a *cleared* `timeoutID` so `resume()` still works. SuperInterval does the same with `intervalID` and never nulls it on pause.
   - That is why `this.intervalID = null` around `super()` is so fragile.
   - Fix: store real handles separately from an explicit status (`idle` | `running` | `paused` | `cleared` | `completed`). Never treat a cleared numeric id as “still alive.”
 
-- [ ] **`remainingTime` is not a live countdown**
+- [x] **`remainingTime` is not a live countdown**
   - It only updates on pause (and on timeout complete). Reading it while running returns the original delay, not time left.
   - Fix: either compute it on get (`delay - elapsed` while running) or document and name it so nobody treats it as live. Prefer a getter for commercial API quality.
+
+- [x] **Snapshot iteration in `pauseAll` / `resumeAll`**
+  - `pauseAllSuperTimers()` and `unpauseAllSuperTimers()` iterate directly over the live registry. If a `resume()` fires a due timer synchronously or a callback creates/clears another timer mid-loop, entries can be skipped.
+  - Fix: iterate over a shallow copy (`[...registry]`).
 
 ---
 
@@ -51,11 +56,11 @@ These are real state-machine bugs. The library is not reliable until they are go
 
 The current surface is a pair of classes plus two globals. That is fine as a v1 shape, but the contract has to be explicit and hard to misuse.
 
-- [ ] **Stop overloading inheritance**
+- [x] **Stop overloading inheritance**
   - SuperInterval extends SuperTimeout mainly to reuse `_reset` / `restart` / `clear` / the global list. Parent fields exist only to dodge `super()` bugs.
   - Prefer a shared base (`SuperTimer`) or composition. Interval should not inherit timeout-complete behavior it does not have.
 
-- [ ] **Make “private” methods actually private**
+- [x] **Make “private” methods actually private**
   - `_start`, `_set`, `_reset`, `_getLost` can be called from outside and skip public guards.
   - Use `#` private fields/methods (or a closure) so the public API is only constructor, `pause`, `resume`, `clear`, `restart`, and remaining-time.
 
@@ -63,12 +68,12 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
   - Today construction starts the timer immediately. That matches native `setTimeout`, but makes tests and “create then pause” awkward.
   - Keep auto-start for compatibility, or add an option. Do not leave it implicit in comments only.
 
-- [ ] **Registry should not be a public `var`**
+- [x] **Registry should not be a public `var`**
   - `listOfAllTickingSuperTimers` is a global array. Two copies of the script throw. Any widget on the page can pause every other widget’s timers. Callers (and the demos) poke the array directly.
   - Fix: hide the registry. Export `pauseAll` / `resumeAll` (name them consistently). If inspection is needed, export a read-only snapshot or a `size` getter — not a mutable array.
   - Consider **groups / namespaces** so an app can pause “lesson timers” without pausing unrelated SuperTimers on the same page.
 
-- [ ] **`pauseAll` / `unpauseAll` naming**
+- [x] **`pauseAll` / `unpauseAll` naming**
   - `unpause` vs instance `.resume()` is inconsistent. Pick one verb (`pause` / `resume`) and use it everywhere.
 
 - [ ] **`.clear()` on `undefined`**
@@ -94,7 +99,7 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
 
 A script tag on GitHub Pages is not a product.
 
-- [ ] **Choose a license and restore a `LICENSE` file**
+- [x] **Choose a license and restore a `LICENSE` file**
   - Header currently says “To be decided.” The old license file was deleted. Nobody can legally depend on this until this is settled.
 
 - [ ] **Ship as a real package**
@@ -105,12 +110,12 @@ A script tag on GitHub Pages is not a product.
 - [ ] **TypeScript types**
   - Either convert the source to TypeScript or add JSDoc + a committed `.d.ts`. Commercial consumers will not guess the API.
 
-- [ ] **Semantic versioning and `CHANGELOG.md`**
+- [x] **Semantic versioning and `CHANGELOG.md`**
   - Current code is “version 1.0” in a comment. Start real semver. Breaking API changes (registry hidden, `unpause` renamed, getter for remaining time) belong in a documented major.
 
 - [ ] **CDN / install story**
   - README CDN URL points at `@main` (moving target). Pin versions (jsDelivr npm or git tags).
-  - Demos should load the **local** `supertimeout.js` (or `dist/`) so they test what this repo actually contains. GitHub Pages copies are a lie while iterating.
+  - Demos now load the local `./supertimeout.js` (updated `supertimeout_example.html` and `superinterval_example.html`); switch to `dist/` if/when a build step is added.
 
 - [ ] **Do not leak internals on `window` in the module build**
   - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`.
@@ -122,7 +127,7 @@ A script tag on GitHub Pages is not a product.
 
 Without this section, the bug fixes will regress.
 
-- [ ] **Automated tests** (Node fake timers and/or a browser runner)
+- [x] **Automated tests** (Node fake timers via `node --test` in `test/supertimeout.test.js`)
   Minimum cases:
   - timeout fires once after `delay`
   - pause then resume uses leftover time (not full `delay`)
@@ -139,8 +144,11 @@ Without this section, the bug fixes will regress.
 - [ ] **CI**
   - Run tests on pull requests (GitHub Actions). Lint if you add a linter.
 
-- [ ] **Strip debug comments from the shipping source**
-  - Long narrative comments about April 2024 experiments belong in git history or this file, not in the published library. Keep a short, accurate public comment header.
+- [ ] **Compatibility & environment check**
+  - Verify the shipped library uses no DOM globals (`window`, `document`), runs in both Node and browsers, and stays within the `DESIGN_AND_DECISIONS.md` floor (Chrome 96 / Firefox 115).
+
+- [x] **Strip debug comments from the shipping source**
+  - Long narrative comments about April 2024 experiments belong in git history or `TRIMMED.md`, not in the published library. Keep a short, accurate public comment header.
 
 - [ ] **Rewrite the README as a product page**
   - Install, exact API, what it does *not* do, browser support, versioning, license.
@@ -156,7 +164,7 @@ Without this section, the bug fixes will regress.
 
 ## 5. Performance and scale (after correctness)
 
-- [ ] **Registry operations**
+- [x] **Registry operations**
   - `indexOf` + `splice` on every complete is fine for dozens of timers, not thousands.
   - If commercial use includes many timers, use a `Set` (O(1) delete) instead of an array.
 

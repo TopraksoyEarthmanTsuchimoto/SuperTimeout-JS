@@ -5,7 +5,7 @@
     <meta name="description" content="Test the pausable version of setInterval()">
     <meta name="author" content="Manheart Earthman">
 
-    <script src="https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/supertimeout.js">/*Pausable timeouts and intervals*/</script>
+    <script src="./supertimeout.js">/*Pausable timeouts and intervals*/</script>
 
     <style>
       .progressBar{
@@ -70,22 +70,22 @@ function myFunction3() {
 }
 
 
-// Create a new SuperInterval (automatically added to listOfAllTickingSuperTimers)
+// Create a new SuperInterval (automatically enlisted in active timers)
 new SuperInterval(myFunction1, 3500);
 new SuperInterval(myFunction2, 3600);
 const timerThree = new SuperInterval(myFunction3, 3700);
 
 function myPauseFunction() {
     pauseAllSuperTimers();
-    display0.innerHTML = "Now " + listOfAllTickingSuperTimers.length + " intervals are paused";
-    if(timerThree.intervalID) {display4.innerHTML = "At the moment of button click, the remaining time for the next tick of timer #3 was " + timerThree.remainingTime + "ms";}
+    display0.innerHTML = "Now " + getActiveSuperTimerCount() + " intervals are paused";
+    if(timerThree.status === "paused") {display4.innerHTML = "At the moment of button click, the remaining time for the next tick of timer #3 was " + timerThree.remainingTime + "ms";}
     bar1.style.animationPlayState = "paused";
     bar2.style.animationPlayState = "paused";
     bar3.style.animationPlayState = "paused";
 }
 function myResumeFunction() {
-    unpauseAllSuperTimers();
-    display0.innerHTML = "Now " + listOfAllTickingSuperTimers.length + " intervals are unpaused";
+    resumeAllSuperTimers();
+    display0.innerHTML = "Now " + getActiveSuperTimerCount() + " intervals are resumed";
     display4.innerHTML = " &nbsp ";
     bar1.style.animationPlayState = "running";
     bar2.style.animationPlayState = "running";
