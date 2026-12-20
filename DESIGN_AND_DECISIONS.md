@@ -99,9 +99,7 @@ Record each accepted choice here so later work does not re-litigate it.
 ### 2026-12-20 — Adopt Community Source-Available License
 
 - **Choice:** Use the custom Community Source-Available License in `LICENSE` (free for individuals, schools/non-profits, and organizations with fewer than 10 people; separate Large Organization License required for 10+ person organizations).
-- **Alternatives considered:** Standard OSI permissive licenses (e.g., MIT, Apache-2.0).
 - **Compatibility impact:** None (legal/packaging metadata only).
-- **Why:** Aligns `SuperTimeout-JS` with the author’s licensing model across projects (`Glyphbridge-FontLab-MCP` and the font distribution license draft).
 - **Consequence:** `package.json` should use `"license": "SEE LICENSE IN LICENSE"` rather than an SPDX open-source identifier, and redistributed/bundled copies must retain `LICENSE`.
 
 ### 2026-12-20 — Accept the 2.0.0 breaking changes and timer behavior contract
@@ -157,13 +155,23 @@ Record each accepted choice here so later work does not re-litigate it.
 
 ### 2026-12-20 — Run the tests in GitHub Actions on Node 22, 24, and 26
 
-- **Choice:** One workflow, `.github/workflows/test.yml`, runs `node --test test/` on every push and pull request, on the supported Node release lines 22, 24, and 26. It can also be started by hand with **Run workflow** on the Actions tab (`workflow_dispatch`). It needs no `package.json` or npm install, and it gets read-only repository permissions.
+- **Choice:** One workflow, `.github/workflows/test.yml`, runs `node --test "test/**/*.test.js"` (originally `node --test test/`; see the next entry) on every push and pull request, on the supported Node release lines 22, 24, and 26. It can also be started by hand with **Run workflow** on the Actions tab (`workflow_dispatch`). It needs no `package.json` or npm install, and it gets read-only repository permissions.
 - **Alternatives considered:**
   - Testing only on the newest Node.
   - Running only on pull requests.
 - **Compatibility impact:** Toolchain only. The shipped `supertimeout.js` is unchanged, and the workflow does not test browsers.
 - **Why:** Regressions get flagged even when nobody runs the tests locally, including edits made on github.com.
 - **Consequence:** When a Node line reaches end of life, or a new one becomes an LTS release, update the version list in the workflow.
+
+### 2026-12-20 — Find test files with a quoted glob
+
+- **Choice:** The workflow runs `node --test "test/**/*.test.js"`. The quotes stay, so Node expands the pattern itself instead of the shell.
+- **Alternatives considered:**
+  - `node --test test/supertimeout.test.js`: runs exactly one file, but every new test file has to be added by hand.
+  - Plain `node --test`: Node's default discovery also runs any `.js` file inside a `test` folder, such as a future helper file.
+- **Compatibility impact:** Toolchain only. Glob patterns in `--test` need Node 21 or newer, and Node 22 is the oldest version tested. The shipped `supertimeout.js` is unchanged.
+- **Why:** The first CI run failed on Node 22 and 24 because only Node 26 accepts a folder argument (`node --test test/`). Node 22 and 24 looked for a file named `test` and stopped with `MODULE_NOT_FOUND` before running any test.
+- **Consequence:** New test files run automatically only if they live under `test/` and end in `.test.js`.
 
 ---
 

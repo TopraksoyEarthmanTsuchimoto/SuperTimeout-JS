@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI agents working in SuperTimeout-JS. Read this file first, then `DESIGN_AND_DECISIONS.md`, then `TODO.md`, then `supertimeout.js`. The human maintainer is TopraksoyEarthmanTsuchimoto (frontend-leaning). Do not assume backend, npm, or CI knowledge; explain those in plain language.
+Instructions for AI agents working in SuperTimeout-JS. Read this file first, then `DESIGN_AND_DECISIONS.md`, then `TODO.md`, then `supertimeout.js`. Do not assume backend, npm, or CI knowledge; explain those in plain language.
 
 Goal: raise this library to **commercial quality** (correct timers, versionable API, tests, shippable package) **without** silently breaking the compatibility floors.
 
@@ -147,7 +147,6 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 ### Plans and review records
 
 - [TIMER_GROUPS_PLAN.md](TIMER_GROUPS_PLAN.md) — proposed timer-groups API and implementation plan; not approval to implement.
-- [DISCOVERY_PLAN.md](DISCOVERY_PLAN.md) — proposed project discovery and adoption ideas; not approval to implement or conduct outreach.
 - [BUG_HUNT_FINDINGS.md](BUG_HUNT_FINDINGS.md) — static-review risks and findings.
 
 ### Source, tests, and examples

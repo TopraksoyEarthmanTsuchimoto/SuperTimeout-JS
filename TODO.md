@@ -1,7 +1,5 @@
 # TODO
 
-Goal: fix and upgrade SuperTimeout-JS until it is commercial quality — something a product team can depend on, version, test, and ship.
-
 This file is the working list. Check items off as they land. Do not treat a demo that “looks fine” as done; each item needs tests or a documented decision.
 
 ---
@@ -152,7 +150,13 @@ Without this section, the bug fixes will regress.
 
 - [x] **CI**
   - Run tests on pull requests (GitHub Actions). Lint if you add a linter.
-  - Done (2026-12-20): `.github/workflows/test.yml` runs `node --test test/` on Node 22, 24, and 26 for every push and pull request, or by hand (**Run workflow**). GitHub Actions must be enabled in the repository settings. No linter yet. It tests Node only, not browsers.
+  - Done (2026-12-20): `.github/workflows/test.yml` runs `node --test "test/**/*.test.js"` on Node 22, 24, and 26 for every push and pull request, or by hand (**Run workflow**). GitHub Actions must be enabled in the repository settings. No linter yet. It tests Node only, not browsers.
+
+- [ ] **Make the tests pass on Node 22 and 24** *(open since 2026-12-20; pick up here)*
+  - The first CI run (run 50609979053, commit `103ef30`) **failed on Node 22 and Node 24** and passed on Node 26. In both failures, only the `node --test test/` step failed, after 7–8 s. GitHub's annotations only say “exit code 1”; the full log needs a GitHub sign-in.
+  - **Cause found (2026-12-20, reproduced locally with portable Node 22.24.0 and 24.24.0):** the command, not the tests. Node 22 and 24 treat `node --test test/` as a single file named `test` and fail with `Cannot find module '…\test'` (`MODULE_NOT_FOUND`); only Node 26 expands a folder argument. All 21 tests pass on Node 22, 24, and 26 with `node --test test/supertimeout.test.js`, with plain `node --test`, and with `node --test "test/**/*.test.js"`. The fake-timer test suspect is ruled out.
+  - **Fixed locally (2026-12-20):** the workflow now runs `node --test "test/**/*.test.js"` (see `DESIGN_AND_DECISIONS.md`, “Find test files with a quoted glob”). Still to do: push, and tick this item once the GitHub run is green on all three versions.
+  - Done when CI is green on all three Node versions and the library behavior is unchanged (fix the test or the command, not the library, unless the library is actually wrong).
 
 - [ ] **Compatibility & environment check**
   - Verify the shipped library uses no DOM globals (`window`, `document`), runs in both Node and browsers, and stays within the `DESIGN_AND_DECISIONS.md` floor (Chrome 96 / Firefox 115).
