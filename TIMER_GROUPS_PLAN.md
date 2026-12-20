@@ -27,6 +27,12 @@ Pauses can come from the timer itself, its group, or the global pause controls. 
 
 A group's paused state should also apply to timers created or restarted while that group is paused. Clearing or completing a timeout removes it from the group's active membership; restarting it registers it again.
 
+## Pausables (decided direction, 2026-12-20)
+
+Groups must also hold *pausables*: any object with `pause()` and `resume()`, such as a game loop or, through a later optional DOM add-on, media elements and CSS animations. Pausables can also join the global pause controls. The core tracks pause sources for them with the same rule as for timers: it calls `pause()` when the first source pauses the object and `resume()` when the last one lets go. Settle timers and pausables as one pause model, then build pausables and groups together. See `DESIGN_AND_DECISIONS.md`, “Pause only our own timers; freezing more comes through DOM-free pausables, then an optional add-on.”
+
+The `{ group }` constructor option proposed above conflicts with the logged extra-arguments decision, because a trailing object would be passed to the callback. One way out is `createStopped()`, then adding the timer to the group, then `start()`. See `DESIGN_AND_DECISIONS.md`, “Keep auto-start, add `createStopped()` and `start()`.”
+
 ## Implementation steps
 
 1. **Settle the API and behavior contract.** Confirm the constructor option, group methods, membership rules, and how overlapping pauses behave.

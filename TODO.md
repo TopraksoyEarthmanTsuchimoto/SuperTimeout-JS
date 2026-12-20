@@ -96,6 +96,7 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
     - stay a timer helper and say so in one sentence at the top of the README, or
     - offer an optional freeze helper that also pauses CSS `animationPlayState` / media **only for elements the caller passes in**.
   - Do not imply SuperTimeout freezes the whole page.
+  - Decided (2026-12-20, see `DESIGN_AND_DECISIONS.md`): stay a timer helper for now. The README now says near the top that only SuperTimeout's own timers pause. Freezing more comes later through DOM-free pausables built with timer groups (`TIMER_GROUPS_PLAN.md`), then an optional DOM add-on after packaging. Left unticked until those land.
 
 ---
 
@@ -166,7 +167,7 @@ Without this section, the bug fixes will regress.
   - Done (2026-12-20):
     - **Globals used:** `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, `Date`, `globalThis`, plus `performance` and `console` only behind feature checks. No `window`, `document`, `self`, `navigator`, or Node-only names. The test “the library uses no DOM or Node-only globals and runs without them” keeps it that way.
     - **Newest features used, with the first versions that have them:** `#` private fields (Chrome 74 / Firefox 90) and `globalThis` (Chrome 71 / Firefox 65). Everything else is older: `class`, getters, static methods, symbol-named methods, rest and spread, `for…of`, `Set`, `Symbol.for`, `Number.isFinite`, `Object.freeze` / `defineProperty`, and `performance.now()`. No `#` methods, `?.`, `??`, or `static` blocks. All of this is within Chrome 96 / Firefox 115.
-    - **Runs in:** Node 22.24, 24.24, and 26.15 (full test suite), and in headless Chrome 159, Edge 159, and Firefox 162, both in a page and in a Web Worker, which has no `window` or `document`. Each browser run loaded the real file twice, kept the first copy, and checked pause-all, resume-all, callback arguments, and timing.
+    - **Runs in:** Node 22.24, 24.24, and 26.15 (full test suite), and in headless Chrome 159, Edge 159, and Firefox 162, both in a page and in a Web Worker, which has no `window` or `document`. Each browser run loaded the real file twice, kept the first copy, and checked pause-all, resume-all, callback arguments, and timing. Rerun on the same browsers after commit `1f209c6`, also checking `createStopped()` (including taken off its class), `start()`, the `true` / `false` returns, and the two `start()` warnings: all passed in page and worker.
     - **Not tested:** the actual floor browsers (Chrome 96 / Samsung Internet 17, Firefox 115). The floor claim rests on the feature list above, as decided in `DESIGN_AND_DECISIONS.md` (“Verify the floor from documented feature support”). Node below 22 is not tested either. The syntax needs Node 12+, and Node below 16 uses the `Date.now()` fallback.
 
 - [x] **Strip debug comments from the shipping source**

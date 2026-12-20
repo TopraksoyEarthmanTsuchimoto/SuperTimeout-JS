@@ -216,6 +216,23 @@ Record each accepted choice here so later work does not re-litigate it.
   - `"idle"` is now a visible status.
   - `TIMER_GROUPS_PLAN.md`'s `{ group }` constructor argument conflicts with the extra-arguments decision. `createStopped()`, then joining a group, then `start()`, is one way out, to settle when groups are taken up.
 
+### 2026-12-20 — Pause only our own timers; freezing more comes through DOM-free pausables, then an optional add-on
+
+- **Choice:**
+  - The library pauses only SuperTimeouts and SuperIntervals, and the README says so near the top. The core stays DOM-free and runs in Node.
+  - Freezing more of an app is planned in two later steps, both additive:
+    1. **Pausables in the core (with timer groups).** Any object with `pause()` and `resume()` can join pause-all and, later, a group. The core tracks pause sources and calls `pause()` when the first source pauses it and `resume()` when the last one lets go. The rule is the same one groups use for timers, so timers and pausables share one pause model. Names and details are settled in the groups design.
+    2. **An optional DOM add-on (after packaging).** A separate, browser-only file with ready-made pausables, such as media elements and `element.getAnimations()`. It handles “only resume what we paused” and a refused `play()`. It needs its own yes as a new shipped file.
+- **Alternatives considered:**
+  - A freeze helper inside the core library: ruled out, because it would make the core DOM-aware.
+  - Building pausable hooks before the groups design: ruled out, because the two must share one pause model.
+  - Staying a timer helper with no hooks or add-on.
+- **Compatibility impact:** None now (documentation only). `element.getAnimations()` for the later add-on is Chrome 84+ / Firefox 75+, within the floor.
+- **Why:** The project should be feature-rich, but the core must stay DOM-free and run in Node. Apps such as speakworldlanguages.app, where the library started, need to pause media and CSS animations along with timers.
+- **Consequence:**
+  - The groups design must cover pausables as well as timers.
+  - The add-on waits for the packaging decision on shipping more than one file.
+
 ---
 
 ## Template for later entries

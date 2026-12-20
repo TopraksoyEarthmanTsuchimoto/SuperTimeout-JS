@@ -3,6 +3,8 @@ Ever wished you could pause and resume all the timers in your app?
 
 With this JavaScript library, you can replace selected `setTimeout`s and `setInterval`s with `SuperTimeout`s and `SuperIntervals`, then pause or resume those timers together.
 
+It pauses only its own timers, not the whole page: CSS animations, audio and video, `requestAnimationFrame` loops, regular `setTimeout`s and `setInterval`s, and network requests keep running unless your code pauses them too (see the tips at the end of [Warning](#warning)).
+
 > **Version note:** This README describes version 2.0.0, which is still in development. See [Installation](#installation) for how to load it, and [Upgrading from 1.0](#upgrading-from-10) if your code was written for 1.0.
 
 ## Examples
