@@ -415,6 +415,75 @@ test("pauseAllSuperTimers, resumeAllSuperTimers, and unpauseAllSuperTimers alias
   assert.equal(clearedFired, 0);
 });
 
+test("pausing an already-paused timer is harmless for timeouts and intervals", (t) => {
+  const { SuperTimeout, SuperInterval, pauseAllSuperTimers, getActiveSuperTimerCount } =
+    loadLibrary(t);
+
+  let timeoutCalls = 0;
+  const timeout = new SuperTimeout(() => {
+    timeoutCalls += 1;
+  }, 100);
+
+  t.mock.timers.tick(30);
+  timeout.pause();
+  assert.equal(timeout.remainingTime, 70);
+
+  // Time passing between repeated pauses must not eat into the saved leftover.
+  t.mock.timers.tick(50);
+  timeout.pause();
+  pauseAllSuperTimers();
+  assert.equal(timeout.status, "paused");
+  assert.equal(timeout.remainingTime, 70);
+  assert.equal(getActiveSuperTimerCount(), 1);
+
+  // Repeated resume must not schedule a second native timer.
+  timeout.resume();
+  timeout.resume();
+  t.mock.timers.tick(69);
+  assert.equal(timeoutCalls, 0);
+  t.mock.timers.tick(1);
+  assert.equal(timeoutCalls, 1);
+  t.mock.timers.tick(500);
+  assert.equal(timeoutCalls, 1);
+
+  let ticks = 0;
+  const interval = new SuperInterval(() => {
+    ticks += 1;
+  }, 100);
+
+  t.mock.timers.tick(40);
+  interval.pause();
+  t.mock.timers.tick(100);
+  interval.pause();
+  pauseAllSuperTimers();
+  assert.equal(interval.status, "paused");
+  assert.equal(interval.remainingTime, 60);
+
+  // Catch-up tick at the leftover, then one tick per period.
+  interval.resume();
+  t.mock.timers.tick(60);
+  assert.equal(ticks, 1);
+
+  // Double pause during the steady interval phase.
+  t.mock.timers.tick(30);
+  interval.pause();
+  t.mock.timers.tick(50);
+  interval.pause();
+  assert.equal(interval.remainingTime, 70);
+
+  interval.resume();
+  t.mock.timers.tick(69);
+  assert.equal(ticks, 1);
+  t.mock.timers.tick(1);
+  assert.equal(ticks, 2);
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 3);
+  t.mock.timers.tick(100);
+  assert.equal(ticks, 4);
+  interval.clear();
+  assert.equal(getActiveSuperTimerCount(), 0);
+});
+
 test("remainingTime getter updates live while running and freezes while paused", (t) => {
   const { SuperTimeout, SuperInterval } = loadLibrary(t);
 

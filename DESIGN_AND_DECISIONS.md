@@ -63,7 +63,7 @@ Until we record a different decision, treat the **feature floor** as the *weakes
 | Out of scope | **Internet Explorer (all versions)** | Does not concern this project |
 | Not in the floor unless we decide otherwise | **Safari 5 for Windows** | Abandoned; current source already uses ES6 `class` |
 
-So: **Chrome 96-level JavaScript** is the conservative Chromium bar; **Firefox 115** is the Gecko bar. Anything that needs Chrome 110+ or Firefox 116+ must be called out as a compatibility sacrifice (or limited to an optional modern build). Native `#` private fields and methods (Chrome 84+ / Firefox 90+) are within this floor.
+So: **Chrome 96-level JavaScript** is the conservative Chromium bar; **Firefox 115** is the Gecko bar. Anything that needs Chrome 110+ or Firefox 116+ must be called out as a compatibility sacrifice (or limited to an optional modern build). Native `#` private fields (Chrome 74+ / Firefox 90+) and `#` private methods (Chrome 84+ / Firefox 90+) are within this floor.
 
 ---
 
@@ -103,6 +103,31 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** None (legal/packaging metadata only).
 - **Why:** Aligns `SuperTimeout-JS` with the author’s licensing model across projects (`Glyphbridge-FontLab-MCP` and the font distribution license draft).
 - **Consequence:** `package.json` should use `"license": "SEE LICENSE IN LICENSE"` rather than an SPDX open-source identifier, and redistributed/bundled copies must retain `LICENSE`.
+
+### 2026-12-20 — Accept the 2.0.0 breaking changes and timer behavior contract
+
+- **Choice:** Release the state-machine refactor from commit `d37047a` as semver major **2.0.0** (listed under Unreleased in `CHANGELOG.md`). That includes these breaks and behaviors:
+  - **Registry hidden.** Active timers live in a module-private `Set`. The 1.0 global `listOfAllTickingSuperTimers` is removed **without an alias**. `getActiveSuperTimerCount()` is the read-only view.
+  - **Naming.** `resumeAllSuperTimers()` is the primary name, matching instance `.resume()`. `unpauseAllSuperTimers()` stays as a backward-compatible alias.
+  - **`remainingTime` is a read-only getter.** It counts down live while running (clamped to `[0, delay]`), holds the saved leftover while paused, equals `delay` while idle, and is `0` once completed or cleared.
+  - **Explicit status.** Read-only `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`; `"idle"` is internal and never seen from outside, because the constructor and `restart()` switch straight to `"running"`), `delay`, and `isPaused` getters. Native handles are no longer used as lifecycle flags.
+  - **Private internals.** Internal state uses `#` private fields. Shared internal hooks use module-private symbols. The `_start` / `_set` / `_reset` / `_getLost` methods and the public `timeoutID` / `intervalID` / `startTime` fields are gone.
+  - **Shared base class.** `SuperTimeout` and `SuperInterval` both extend an internal `SuperTimer`. `interval instanceof SuperTimeout` is now `false`.
+  - **Delay validation.** The delay must be a finite number greater than `0` and at most `2147483647` ms, and it is rounded up with `Math.ceil`. Values out of range throw an `Error`; they are not capped. `0` stays rejected, unlike native `setTimeout`.
+  - **Throwing callbacks.** A throw from a `SuperTimeout` callback still leaves the timer completed and delisted. A throw from a `SuperInterval` callback stops only that tick; the interval keeps ticking, like native `setInterval`. The error still propagates.
+  - **Remaining time of `0`.** If a paused timer's remaining time is `0`, it is due. It fires on the next macrotask after `resume()`.
+- **Alternatives considered:**
+  - Hiding state in a closure instead of using `#` fields.
+  - Composition instead of a shared base class.
+  - Capping delays above the 32-bit limit instead of rejecting them.
+  - Exposing a read-only snapshot of the registry instead of a count.
+- **Compatibility impact:** None within the floor. The shipped file uses `#` fields (Chrome 74+ / Firefox 90+), `globalThis` (Chrome 71+ / Firefox 65+), `Symbol`, `Set`, spread and `Number.isFinite`, all within Chrome 96 / Firefox 115. The API break affects 1.0 callers only.
+- **Why:** It fixes the correctness bugs in `TODO.md` section 1. It also stops other code on the page from reaching into the registry and timer internals, and gives commercial users an explicit contract.
+- **Consequence:**
+  - Callers that read `listOfAllTickingSuperTimers`, used the `_` methods, or relied on `instanceof SuperTimeout` for intervals must migrate.
+  - The version header in `supertimeout.js` reads `2.0.0-dev` until release, then `2.0.0` (confirmed in chat 2026-12-20).
+  - Each script load still creates its own private registry (see `BUG_HUNT_FINDINGS.md`). That is to be settled with packaging.
+  - Auto-start, callback arguments / `this`, and clock source are **not** decided by this entry.
 
 ---
 

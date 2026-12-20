@@ -23,7 +23,8 @@ Goal: raise this library to **commercial quality** (correct timers, versionable 
 - **New files need a separate yes** in chat, except:
   - `TRIMMED.md` — approved archive for text removed from shipped source. Create it on the first trim if it is missing.
   - This `AGENTS.md` — already requested.
-- Do not add `package.json`, `dist/`, CI, LICENSE, tests, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
+- `LICENSE`, `CHANGELOG.md`, and `test/supertimeout.test.js` already exist; edit them as needed when approved work touches them.
+- Do not add `package.json`, `dist/`, CI, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
 
 ---
 
@@ -59,11 +60,16 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 
 ## Public API
 
-Current names: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `unpauseAllSuperTimers`, instance `pause` / `resume` / `clear` / `restart` / `remainingTime`, and the global list `listOfAllTickingSuperTimers`.
+Current names (unreleased 2.0.0, see `CHANGELOG.md`):
+
+- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`.
+- Instance methods: `pause`, `resume`, `clear`, `restart`.
+- Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
+
+The 1.0 global list `listOfAllTickingSuperTimers` was removed by the confirmed 2.0 break (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not bring it back without a decision.
 
 - **Additive changes are preferred.**
 - **Renames are allowed if old names keep working as aliases** (e.g. `resumeAllSuperTimers` plus `unpauseAllSuperTimers`). Do not drop an old name without an explicit break decision.
-- Hiding the mutable global list is a TODO, not something to do unprompted.
 
 ---
 
@@ -76,7 +82,7 @@ When TopraksoyEarthmanTsuchimoto has approved work on the shipped file:
 - Do not use `window`, `document`, or other DOM APIs in the library. It must run in **browsers and Node** even before an official package.
 - Do **not** change how globals are exposed until packaging is approved.
 
-Private fields (`#`) need a compatibility briefing: they exist in Chrome 74+ / Firefox 90+, so Chrome 96 and Firefox 115 are fine, but confirm before a wide rewrite.
+Private `#` fields (Chrome 74+ / Firefox 90+) and `#` methods (Chrome 84+ / Firefox 90+) are within the floor. The shipped source already uses `#` fields plus module-private symbols (confirmed in the 2.0 decision). Adopting other newer syntax still needs a compatibility check first.
 
 ---
 
@@ -91,10 +97,10 @@ TopraksoyEarthmanTsuchimoto is a frontend developer. On Node, npm, ESM vs CJS, C
 
 | Build | Role |
 |---|---|
-| Classic / IIFE (CDN, `<script>`) | Assign `SuperTimeout`, `SuperInterval`, pause/resume-all **and aliases** on **`globalThis`** (not `window` / `global` detect). |
+| Classic / IIFE (CDN, `<script>`) | Assign `SuperTimeout`, `SuperInterval`, pause/resume-all **and aliases**, and `getActiveSuperTimerCount` on **`globalThis`** (not `window` / `global` detect). |
 | ESM (and CJS if added) | Named `export` only. **Do not** write to `globalThis`. |
 
-Do not publish or invent a license. License is still to be decided.
+The license is decided: the Community Source-Available License in `LICENSE` (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not change it or publish anything without a go-ahead.
 
 ---
 

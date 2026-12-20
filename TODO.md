@@ -69,9 +69,10 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
   - Keep auto-start for compatibility, or add an option. Do not leave it implicit in comments only.
 
 - [x] **Registry should not be a public `var`**
-  - `listOfAllTickingSuperTimers` is a global array. Two copies of the script throw. Any widget on the page can pause every other widget’s timers. Callers (and the demos) poke the array directly.
+  - `listOfAllTickingSuperTimers` was a global array. Two copies of the 1.0 script threw. Any widget on the page could pause every other widget’s timers. Callers (and the demos) poked the array directly.
   - Fix: hide the registry. Export `pauseAll` / `resumeAll` (name them consistently). If inspection is needed, export a read-only snapshot or a `size` getter — not a mutable array.
-  - Consider **groups / namespaces** so an app can pause “lesson timers” without pausing unrelated SuperTimers on the same page.
+  - Done: private `Set` plus `getActiveSuperTimerCount()`. Loading the script twice no longer throws. Instead, each copy now keeps its own registry; see the High finding in `BUG_HUNT_FINDINGS.md` (to settle with packaging).
+  - Consider **groups / namespaces** so an app can pause “lesson timers” without pausing unrelated SuperTimers on the same page. Proposed design: `TIMER_GROUPS_PLAN.md` (not approved).
 
 - [x] **`pauseAll` / `unpauseAll` naming**
   - `unpause` vs instance `.resume()` is inconsistent. Pick one verb (`pause` / `resume`) and use it everywhere.
@@ -100,7 +101,8 @@ The current surface is a pair of classes plus two globals. That is fine as a v1 
 A script tag on GitHub Pages is not a product.
 
 - [x] **Choose a license and restore a `LICENSE` file**
-  - Header currently says “To be decided.” The old license file was deleted. Nobody can legally depend on this until this is settled.
+  - The header used to say “To be decided,” and the old license file had been deleted. Nobody could legally depend on this until it was settled.
+  - Done: Community Source-Available License (see `DESIGN_AND_DECISIONS.md`, 2026-12-20).
 
 - [ ] **Ship as a real package**
   - `package.json` with name, version, description, license, repository, `main` / `module` / `exports`, `files`.
@@ -112,15 +114,17 @@ A script tag on GitHub Pages is not a product.
 
 - [x] **Semantic versioning and `CHANGELOG.md`**
   - Current code is “version 1.0” in a comment. Start real semver. Breaking API changes (registry hidden, `unpause` renamed, getter for remaining time) belong in a documented major.
+  - Done: `CHANGELOG.md` targets 2.0.0 (decision logged 2026-12-20). The `supertimeout.js` header says `2.0.0-dev` until release; change it to `2.0.0` when releasing.
 
 - [ ] **CDN / install story**
   - Replace the README's moving `@main` CDN URL with a version-pinned URL for each stable release (jsDelivr npm or a Git tag).
   - Document each release's API and supported browsers alongside its install instructions.
   - Demos now load the local `./supertimeout.js` (updated `supertimeout_example.html` and `superinterval_example.html`); switch to `dist/` if/when a build step is added.
 
-- [ ] **Do not leak internals on `window` in the module build**
-  - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`.
-  - ESM build must export them and must not assign a mutable global list.
+- [ ] **Do not leak internals on `globalThis` in the module build**
+  - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers`, and `getActiveSuperTimerCount` to `globalThis`.
+  - ESM build must export them and must not write to `globalThis` at all.
+  - Decide here how two loaded copies share (or refuse to share) one registry; see the High finding in `BUG_HUNT_FINDINGS.md`.
 
 ---
 
@@ -169,8 +173,9 @@ Without this section, the bug fixes will regress.
   - `indexOf` + `splice` on every complete is fine for dozens of timers, not thousands.
   - If commercial use includes many timers, use a `Set` (O(1) delete) instead of an array.
 
-- [ ] **Do not pause already-paused timers twice**
+- [x] **Do not pause already-paused timers twice**
   - Harmless today if pause is idempotent; keep it that way with tests after the status-enum refactor.
+  - Done: the test “pausing an already-paused timer is harmless for timeouts and intervals” checks repeated `pause()`, `pauseAllSuperTimers()`, and `resume()`.
 
 - [ ] **Document concurrency limits**
   - Browsers clamp nested timer delays. Say so. This library cannot beat that.
@@ -179,10 +184,10 @@ Without this section, the bug fixes will regress.
 
 ## Suggested order of work
 
-1. State enum + clamp remaining time + `finally` cleanup (fixes 1–6 in section 1).
-2. Tests for those paths so they cannot regress.
-3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter.
-4. Package, license, types, changelog, local demos.
+1. State enum + clamp remaining time + `finally` cleanup (fixes 1–6 in section 1). *(done)*
+2. Tests for those paths so they cannot regress. *(done)*
+3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter. *(done)*
+4. Package, license, types, changelog, local demos. *(license, changelog, local demos done; package and types open)*
 5. README + CI.
 6. Groups/namespaces, clock source, freeze helper — only if the product still needs them.
 

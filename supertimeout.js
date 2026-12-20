@@ -1,5 +1,5 @@
 // SuperTimeout and SuperInterval
-// version : 1.0
+// version : 2.0.0-dev
 // author  : Manheart G. W. Earthman = B. A. Bilgekılınç Topraksoy = 土本 智一勇夫剛志 = محمد سهيل البر الترابي
 // license : Community Source-Available License (see LICENSE)
 // supertimeout.js was created during the development of https://speakworldlanguages.app

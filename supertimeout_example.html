@@ -97,14 +97,19 @@ function myResumeFunction() {
     bar3.style.animationPlayState = "running";
 }
 function myClearFunction() {
-	if(markedTimeout.remainingTime != 0){
+	if(markedTimeout.status === "completed"){
+    	display0.innerHTML = "Too late. Timer #3 already complete.";
+    }
+	else if(markedTimeout.status === "cleared"){
+    	display0.innerHTML = "Timer #3 is already cleared.";
+    }
+	else {
     	markedTimeout.clear();
     	display0.innerHTML = "Timer #3 will not fire";
       bar3.classList.remove("playAnimation");
       bar3.style.opacity = "0.1";
       display3.innerHTML = "« Timer 3 has been cleared »";
     }
-	else {display0.innerHTML = "Too late. Timer #3 already complete.";}
 }
 function myRestartFunction() {
 	display0.innerHTML = "Restarting timer #3 ...";

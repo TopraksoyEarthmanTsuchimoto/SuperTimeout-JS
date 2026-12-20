@@ -22,11 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 - `SuperTimeout` now marks `"completed"` and delists before invoking its callback, so `this.restart()` inside the completion callback re-enlists properly.
-- Added `try ... finally` around `SuperInterval` callbacks so throwing callbacks do not corrupt `startTime` or skip interval rescheduling.
+- Added `try ... finally` around `SuperInterval` callbacks so throwing callbacks do not corrupt `startTime` or skip interval rescheduling. A throw stops only that tick; the interval keeps ticking, like native `setInterval`.
 - Guarded `SuperInterval` catch-up `resume()` and steady ticks with a generation token so calling `pause()`, `clear()`, or `restart()` inside a callback is respected.
-- Clamped `remainingTime` to `[0, delay]` on `pause()` to avoid negative delays after tab throttling or GC pauses.
+- Clamped `remainingTime` to `[0, delay]` on `pause()` to avoid negative delays after tab throttling or GC pauses. A paused timer with `0` left fires on the next macrotask after `resume()`.
 - `pauseAllSuperTimers()` and `resumeAllSuperTimers()` now iterate over a snapshot of active timers.
 - Updated `supertimeout_example.html` and `superinterval_example.html` to load local `./supertimeout.js` and use `getActiveSuperTimerCount()` / `resumeAllSuperTimers()`.
+- The timeout demo's Clear button now checks `status` instead of `remainingTime`, so a late-firing timer is still cleared and a second click says "already cleared."
 
 ## [1.0.0] - 2024
 

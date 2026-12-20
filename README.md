@@ -49,6 +49,15 @@ Call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on either timer type.
 ## Properties
 `remainingTime` gives the timer's remaining time in milliseconds. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
 
+These read-only properties are also available on both timer types:
+* `status`: `"running"`, `"paused"`, `"cleared"`, or `"completed"`.
+* `delay`: the delay in milliseconds, rounded up to a whole number.
+* `isPaused`: `true` while the timer is paused.
+
+`getActiveSuperTimerCount()` returns how many timers are currently running or paused.
+
+The delay must be a number greater than `0` and no larger than `2147483647` (about 24.8 days). Any other value throws an error.
+
 See the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/supertimeout.js).
 ## Warning
 One difference to remember when clearing timers:
