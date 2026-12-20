@@ -53,6 +53,20 @@ function loadTwice(t, secondSource) {
   return { ctx, warnings };
 }
 
+test("the library uses no DOM or Node-only globals and runs without them", (t) => {
+  const code = sourceCode.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  for (const name of ["window", "document", "navigator", "location", "self", "require", "module", "exports", "process", "Buffer"]) {
+    assert.doesNotMatch(code, new RegExp("\\b" + name + "\\b"), name + " is referenced");
+  }
+
+  // The test context has only timers and JavaScript built-ins: no window, document, or performance.
+  const ctx = loadLibrary(t, { performance: "none" });
+  assert.equal(vm.runInContext("typeof window + typeof document + typeof performance", ctx), "undefinedundefinedundefined");
+  for (const name of ["SuperTimeout", "SuperInterval", "pauseAllSuperTimers", "resumeAllSuperTimers", "unpauseAllSuperTimers", "getActiveSuperTimerCount"]) {
+    assert.equal(typeof ctx[name], "function", name);
+  }
+});
+
 test("loading the script twice keeps the first copy so pause-all still reaches every timer", (t) => {
   const ctx = loadLibrary(t);
   const first = {

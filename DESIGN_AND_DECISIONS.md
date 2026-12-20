@@ -183,6 +183,17 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** System clock changes (manual, or automatic time sync) no longer change remaining times, which now agree with the clock native timers use.
 - **Consequence:** Background-tab and sleep behavior follow the browser or Node; the README says so.
 
+### 2026-12-20 — Verify the floor from documented feature support
+
+- **Choice:** The Chrome 96 / Firefox 115 floor is checked against documented browser support (MDN compatibility data), not by running those old browsers. Real-browser runs use current Chrome, Edge, and Firefox.
+- **Alternatives considered:**
+  - Running Firefox 115 ESR and an old Chromium build for each release.
+- **Compatibility impact:** None. This is how the floor is checked, not a change to it.
+- **Why:** The library uses a small set of long-established features, and the support data for old versions is fixed and well recorded.
+- **Consequence:**
+  - Bugs in specific old versions would go unnoticed.
+  - Any newer feature still needs a check against the tables before it is used.
+
 ---
 
 ## Template for later entries

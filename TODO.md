@@ -159,8 +159,13 @@ Without this section, the bug fixes will regress.
   - **Done (2026-12-20):** the workflow now runs `node --test "test/**/*.test.js"` (see `DESIGN_AND_DECISIONS.md`, “Find test files with a quoted glob”). CI run 50629729266 (commit `c79fc71`) passed on Node 22, 24, and 26. The library is unchanged.
   - Done when CI is green on all three Node versions and the library behavior is unchanged (fix the test or the command, not the library, unless the library is actually wrong).
 
-- [ ] **Compatibility & environment check**
+- [x] **Compatibility & environment check**
   - Verify the shipped library uses no DOM globals (`window`, `document`), runs in both Node and browsers, and stays within the `DESIGN_AND_DECISIONS.md` floor (Chrome 96 / Firefox 115).
+  - Done (2026-12-20):
+    - **Globals used:** `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, `Date`, `globalThis`, plus `performance` and `console` only behind feature checks. No `window`, `document`, `self`, `navigator`, or Node-only names. The test “the library uses no DOM or Node-only globals and runs without them” keeps it that way.
+    - **Newest features used, with the first versions that have them:** `#` private fields (Chrome 74 / Firefox 90) and `globalThis` (Chrome 71 / Firefox 65). Everything else is older: `class`, getters, symbol-named methods, rest and spread, `for…of`, `Set`, `Symbol.for`, `Number.isFinite`, `Object.freeze` / `defineProperty`, and `performance.now()`. No `#` methods, `?.`, `??`, or `static` blocks. All of this is within Chrome 96 / Firefox 115.
+    - **Runs in:** Node 22.24, 24.24, and 26.15 (full test suite), and in headless Chrome 159, Edge 159, and Firefox 162, both in a page and in a Web Worker, which has no `window` or `document`. Each browser run loaded the real file twice, kept the first copy, and checked pause-all, resume-all, callback arguments, and timing.
+    - **Not tested:** the actual floor browsers (Chrome 96 / Samsung Internet 17, Firefox 115). The floor claim rests on the feature list above, as decided in `DESIGN_AND_DECISIONS.md` (“Verify the floor from documented feature support”). Node below 22 is not tested either. The syntax needs Node 12+, and Node below 16 uses the `Date.now()` fallback.
 
 - [x] **Strip debug comments from the shipping source**
   - Long narrative comments about April 2024 experiments belong in git history or `TRIMMED.md`, not in the published library. Keep a short, accurate public comment header.
