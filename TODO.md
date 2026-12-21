@@ -176,10 +176,11 @@ Without this section, the bug fixes will regress.
 - [x] **Strip debug comments from the shipping source**
   - Long narrative comments about April 2024 experiments belong in git history or `TRIMMED.md`, not in the published library. Keep a short, accurate public comment header.
 
-- [ ] **Rewrite the README as a product page**
+- [x] **Rewrite the README as a product page**
   - Install, exact API, what it does *not* do, browser support, versioning, license.
   - Replace “chain of timeouts” examples with patterns that survive pause-all (including the restart-in-callback case once fixed).
   - Keep the freeze/CSS/media warning near the top.
+  - Done (2026-12-21): one README with a quick start, the guide, an API reference in tables (from `supertimeout.d.ts`, with return values and what throws an error), timing, browser and Node support, versioning, and the license (decision logged in `DESIGN_AND_DECISIONS.md`, “README as a product page”). “What it pauses, and what it doesn't” stays at the top. The chain example stays, with why it follows pause-all, next to new examples for repeating with `this.restart()` and for chains in a group. Every new example was run against `supertimeout.js` with Node's fake timers, and the `this.restart()` gap was also measured with real timers. Every statement the decision log requires of the README was checked to be present, and every internal link resolves. The install section stays provisional until the 2.0.0 release (pinned CDN link) and packaging (`import` / `require`).
 
 - [ ] **Demos**
   - Exercise the edge cases above, not only happy-path buttons.
@@ -210,7 +211,7 @@ Without this section, the bug fixes will regress.
 2. Tests for those paths so they cannot regress. *(done)*
 3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter. *(done)*
 4. Package, license, types, changelog, local demos. *(license, changelog, local demos, types done; package open)*
-5. README + CI. *(CI done; README product page open)*
+5. README + CI. *(done)*
 6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done; groups and pausables built on 2026-12-21; freeze helper, the optional DOM add-on, waits for packaging)*
 
 Until sections 1–4 are done, do not describe this as production-ready.

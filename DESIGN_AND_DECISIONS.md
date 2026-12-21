@@ -474,6 +474,32 @@ Record each accepted choice here so later work does not re-litigate it.
   - Revisit the globals question with packaging, when the types get an `export` form, or if users ask for `window.SuperTimeout`. The namespace form is tested and ready.
   - `types/` is also the natural home for the module form of the types later.
 
+### 2026-12-21 — README as a product page: one file, and what it promises about browsers, Node, and the license
+
+- **Choice:**
+  - **One README**, holding the guide, an API reference in tables (built from `supertimeout.d.ts`, with return values and what throws), and the detailed rules. No separate `docs/` file.
+  - **Browser support, as stated in the README:**
+    - Chromium-based browsers with the engine of Chrome 96 or newer, naming Samsung Internet 17 and Chrome 106 on Android 6, and Chrome 109 and Edge 109 on Windows 7.
+    - Firefox 115 or newer.
+    - Safari 14.1 or newer, “judging by documented feature support”, with the explicit note that no version of Safari has been tested. Safari is not part of the compatibility floor above; the README only reports what the feature data says.
+    - Not Internet Explorer.
+    - The README says that the minimum versions come from documented feature support (MDN), names the newest features with their first versions, and says that test runs use current Chrome, Edge, and Firefox, in a page and in a Web Worker.
+  - **Node, as stated in the README:** tested on Node 22, 24, and 26, with older versions untested. By feature support the file loads on Node 12 or newer, but `AggregateError` (used when several pausables throw) came in Node 15, and below Node 16 time is measured with `Date.now()`. There is no npm package yet, and the README documents no way to load the file in Node: “ways to load the library with `import` or `require` come with the package.”
+  - **License summary:** “source-available, not open source”, free for individuals, schools and non-profits, and organizations with fewer than 10 people, commercial use included; larger organizations need a separate license; full terms in `LICENSE`.
+  - **Size line:** “one file with no dependencies, about 23 KB before minifying” (23,277 bytes at the time).
+  - **Code blocks** carry `js`, `html`, or `ts` tags.
+  - **History** keeps its sentence without a link.
+- **Alternatives considered:**
+  - Splitting the API reference into `docs/API.md`.
+  - Leaving Safari out of the README.
+  - Documenting `require("./supertimeout.js")` as a way to load the script in Node before packaging.
+- **Compatibility impact:** None. Documentation only; the floor itself is unchanged.
+- **Why:** Commercial users need the exact API, the supported environments, and the license on one page, with every claim matching what was checked. Documenting a Node load path now would make a promise before the packaging decision.
+- **Consequence:**
+  - The README's support section must be updated when the floor, the newest feature used, or the tested versions change.
+  - The install section stays provisional until 2.0.0 is released (pinned CDN link) and packaging lands (`import` / `require`).
+  - The Node 15 note for `AggregateError` was added while writing, as a correction to the “Node 12” figure in `TODO.md`'s compatibility check, which covered syntax only.
+
 ---
 
 ## Template for later entries

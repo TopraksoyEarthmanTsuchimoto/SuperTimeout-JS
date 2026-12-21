@@ -1,33 +1,120 @@
 # SuperTimeout-JS
 Ever wished you could pause and resume all the timers in your app?
 
-With this JavaScript library, you can replace selected `setTimeout`s and `setInterval`s with `SuperTimeout`s and `SuperIntervals`, then pause or resume those timers together.
-
-It pauses only its own timers, not the whole page: CSS animations, audio and video, `requestAnimationFrame` loops, regular `setTimeout`s and `setInterval`s, and network requests keep running unless your code pauses them too. To make them follow your timers, wrap them as [pausables](#pausables) (see also the tips at the end of [Warning](#warning)).
+With this JavaScript library, you can replace selected `setTimeout`s and `setInterval`s with `SuperTimeout`s and `SuperIntervals`, then pause and resume those timers all at once, one at a time, or in [groups](#timer-groups). It is one file with no dependencies, about 23 KB before minifying, and it runs in browsers, in Web Workers, and in Node.
 
 > **Version note:** This README describes version 2.0.0, which is still in development. See [Installation](#installation) for how to load it, and [Upgrading from 1.0](#upgrading-from-10) if your code was written for 1.0.
 
-## Examples
+## What it pauses, and what it doesn't
+It pauses only its own timers, not the whole page: CSS animations, audio and video, `requestAnimationFrame` loops, regular `setTimeout`s and `setInterval`s, and network requests keep running unless your code pauses them too.
+
+To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`. Wrapped as [pausables](#pausables), they follow `pauseAllSuperTimers()` and your groups.
+
+It cannot make timers fire sooner or more precisely than the browser or Node allows; see [Timer limits](#timer-limits).
+
+## Contents
+* [Quick start](#quick-start)
+* [Demos](#demos)
+* [Installation](#installation)
+* [Guide](#guide): [timeouts and intervals](#timeouts-and-intervals), [pausing](#pausing-one-timer-and-pausing-all), [patterns that keep working under pause-all](#patterns-that-keep-working-under-pause-all), [timers that wait](#creating-a-timer-that-waits), [groups](#timer-groups), [pausables](#pausables)
+* [API reference](#api-reference), including [what throws an error](#what-throws-an-error)
+* [Timing](#timing): [how `SuperInterval` keeps time](#how-superinterval-keeps-time), [timer limits](#timer-limits)
+* [Things to watch for](#things-to-watch-for)
+* [Browser and Node support](#browser-and-node-support)
+* [TypeScript](#typescript)
+* [Versioning](#versioning) and [Upgrading from 1.0](#upgrading-from-10)
+* [License](#license)
+
+## Quick start
+```html
+<script src="/the/path/to/supertimeout.js">/*Pausable timeouts and intervals*/</script>
+```
+```js
+function showHint() { console.log("Try the blue door."); }
+function updateClock() { /* draw the clock */ }
+
+const hint = new SuperTimeout(showHint, 5000);      // like setTimeout(showHint, 5000)
+const clock = new SuperInterval(updateClock, 1000); // like setInterval(updateClock, 1000)
+
+pauseAllSuperTimers();   // for example when the menu opens: both timers stop
+resumeAllSuperTimers();  // both go on with the time they had left
+clock.clear();           // stops one timer, like clearInterval
+```
+
+## Demos
 [See a demo of SuperTimeout, the pausable version of setTimeout](https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/supertimeout_example.html) (See supertimeout_example.html)
 
 [See a demo of SuperInterval, the pausable version of setInterval](https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/superinterval_example.html) (See superinterval_example.html)
 
-## Usage
-Creating a `SuperTimeout` is much like creating a `setTimeout`. Just remember to use `new`:
+## Installation
+Get `supertimeout.js`, host it with your own files, and include it in your HTML like,
+```html
+<script src="/the/path/to/supertimeout.js">/*Pausable timeouts and intervals*/</script>
 ```
+`supertimeout.js` on the `main` branch is the in-development 2.0.0 described here, and it can change until 2.0.0 is released.
+
+A CDN link that names a fixed version will be published with the 2.0.0 release.
+
+Loading `supertimeout.js` more than once on the same page is safe, for example when a plugin brings its own copy. The first copy that loads is kept and the later ones do nothing, so `pauseAllSuperTimers()` still reaches every timer. If a later copy is a different version, a warning appears in the browser console naming both versions.
+
+Do not load `@main` from a CDN. It follows the `main` branch, so your page would switch versions without warning. Older copies of this README suggested `@main`. If your page uses it, it already receives the in-development 2.0.0. See [Upgrading from 1.0](#upgrading-from-10), and switch to a copy you host yourself or to the 2.0.0 link once it is published.
+
+There is no npm package yet. Ways to load the library with `import` or `require` come with the package (see [Browser and Node support](#browser-and-node-support)).
+
+For TypeScript and editor hints, see [TypeScript](#typescript).
+
+## Guide
+
+### Timeouts and intervals
+Creating a `SuperTimeout` is much like creating a `setTimeout`. Just remember to use `new`:
+```js
 new SuperTimeout(doSomething, 2000);
 ```
 `SuperInterval` works the same way as `setInterval`:
-```
+```js
 new SuperInterval(doSomething, 2000);
 ```
-As with `setTimeout` and `setInterval`, any extra arguments are passed to the callback each time it runs, including after `.restart()`:
+To control a timer individually, save it in a variable:
+```js
+const oneParticularTimer = new SuperTimeout(doSomething, 3000);
 ```
+You can then call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on it (see the [API reference](#api-reference)).
+
+As with `setTimeout` and `setInterval`, any extra arguments are passed to the callback each time it runs, including after `.restart()`:
+```js
 new SuperTimeout(showScore, 1000, player, 42); // later calls showScore(player, 42)
 ```
 Inside the callback, `this` is the timer itself, so a regular `function` callback can call `this.restart()` or `this.clear()`. Native timers set `this` differently, and arrow functions keep the `this` of the code around them.
-This can be especially useful when one timeout starts the next:
+
+`pauseAllSuperTimers()` pauses every `SuperTimeout` and `SuperInterval` at once. End that global pause with `resumeAllSuperTimers()` (`unpauseAllSuperTimers()` is also available as an alias). Timers you paused one by one with `.pause()` stay paused; see [Pausing one timer and pausing all](#pausing-one-timer-and-pausing-all).
+
+These functions only affect `SuperTimeout`s and `SuperIntervals`. Regular `setTimeout`s and `setInterval`s keep running.
+
+### Pausing one timer and pausing all
+A timer's own `.pause()` and the global `pauseAllSuperTimers()` are separate pauses. A timer runs only when neither holds it:
+* `resumeAllSuperTimers()` ends the global pause but does not undo a timer's own `.pause()`.
+* A timer's `.resume()` releases its own pause but does not end the global pause.
+* The global pause lasts until `resumeAllSuperTimers()`. A timer created, started, or restarted during it starts paused, and runs once the global pause ends.
+
+```js
+const music = new SuperInterval(playNextNote, 500);
+music.pause();            // the player paused the music
+pauseAllSuperTimers();    // the game opens its menu
+resumeAllSuperTimers();   // the menu closes: the music stays paused
+music.resume();           // the player resumes it
 ```
+If one timer must keep running while everything else is paused, say so explicitly:
+```js
+pauseAllSuperTimers();
+countdown.resume({ ignoreGlobalPause: true }); // runs through this global pause only
+```
+This also releases the timer's own pause. The exception lasts until the current global pause ends, even if the timer is paused, resumed, or restarted in between; the next `pauseAllSuperTimers()` holds it again. Without a global pause, `resume({ ignoreGlobalPause: true })` is just `resume()`. Any other option, or a value other than `true` or `false`, throws an error, and the message points out a likely typo or a bare `true` passed instead of `{ ignoreGlobalPause: true }`.
+
+To see what is holding a timer, call `.getPausedBy()`. It returns a frozen snapshot such as `{ self: false, global: true, groups: [] }`: `self` for the timer's own `.pause()`, `global` for the global pause, and `groups` for the names of the [groups](#timer-groups) holding it, in the order the timer joined them (an unnamed group shows as `null`). Each call returns a new snapshot, and changing it is not possible. Idle, completed, and cleared timers report nothing holding them.
+
+### Patterns that keep working under pause-all
+**A chain of steps.** One timeout can start the next:
+```js
 new SuperTimeout(doSomething, 3000);
 function doSomething() {
   console.log("First task complete!");
@@ -42,43 +129,22 @@ function doTheNextOtherThing() {
   // The next step can start another SuperTimeout.
 }
 ```
-Each timeout can start another, so a chain like this can be paused with `pauseAllSuperTimers()`.
+The whole chain follows `pauseAllSuperTimers()`. The step that is waiting stops, and a step created while the global pause is on starts paused, with its full delay. So the chain stops where it is and goes on after `resumeAllSuperTimers()`. A regular `setTimeout` anywhere in the chain would keep running.
 
-End that global pause with `resumeAllSuperTimers()` (`unpauseAllSuperTimers()` is also available as an alias). Timers you paused one by one with `.pause()` stay paused; see [Pausing one timer and pausing all](#pausing-one-timer-and-pausing-all).
+**Repeating with `this.restart()`.** A timeout can start itself over from its own callback:
+```js
+const autosave = new SuperTimeout(function () {
+  saveDraft();
+  this.restart(); // wait another 30 seconds
+}, 30000);
+```
+`.restart()` starts the timer over with its full delay, also from inside its callback, and the timer keeps following the global pause and its groups: restarted during a global pause, or while one of its groups is paused, it starts paused. Stop the repeat with `autosave.clear()`, or by not calling `this.restart()`. The next wait begins when `this.restart()` runs, so the time the callback takes adds to every gap. For a steady rate, use a `SuperInterval`, which keeps its own schedule (see [How `SuperInterval` keeps time](#how-superinterval-keeps-time)).
 
-These functions only affect `SuperTimeout`s and `SuperIntervals`. Regular `setTimeout`s and `setInterval`s keep running.
-
-To control a timer individually, save it in a variable:
-```
-const oneParticularTimer = new SuperTimeout(doSomething, 3000);
-```
-You can then call `.pause()`, `.resume()`, `.clear()`, or `.restart()` on it.
-
-### Pausing one timer and pausing all
-A timer's own `.pause()` and the global `pauseAllSuperTimers()` are separate pauses. A timer runs only when neither holds it:
-* `resumeAllSuperTimers()` ends the global pause but does not undo a timer's own `.pause()`.
-* A timer's `.resume()` releases its own pause but does not end the global pause.
-* The global pause lasts until `resumeAllSuperTimers()`. A timer created, started, or restarted during it starts paused, and runs once the global pause ends.
-
-```
-const music = new SuperInterval(playNextNote, 500);
-music.pause();            // the player paused the music
-pauseAllSuperTimers();    // the game opens its menu
-resumeAllSuperTimers();   // the menu closes: the music stays paused
-music.resume();           // the player resumes it
-```
-If one timer must keep running while everything else is paused, say so explicitly:
-```
-pauseAllSuperTimers();
-countdown.resume({ ignoreGlobalPause: true }); // runs through this global pause only
-```
-This also releases the timer's own pause. The exception lasts until the current global pause ends, even if the timer is paused, resumed, or restarted in between; the next `pauseAllSuperTimers()` holds it again. Without a global pause, `resume({ ignoreGlobalPause: true })` is just `resume()`. Any other option, or a value other than `true` or `false`, throws an error, and the message points out a likely typo or a bare `true` passed instead of `{ ignoreGlobalPause: true }`.
-
-To see what is holding a timer, call `.getPausedBy()`. It returns a frozen snapshot such as `{ self: false, global: true, groups: [] }`: `self` for the timer's own `.pause()`, `global` for the global pause, and `groups` for the names of the [groups](#timer-groups) holding it, in the order the timer joined them (an unnamed group shows as `null`). Each call returns a new snapshot, and changing it is not possible. Idle, completed, and cleared timers report nothing holding them.
+`.restart()` also brings a timer back into its groups, but a new timer made inside a callback joins no group by itself; see the end of [Timer groups](#timer-groups).
 
 ### Creating a timer that waits
 A timer made with `new` starts at once. To set one up now and start it later, use `createStopped`, which takes the same arguments:
-```
+```js
 const hintTimer = SuperTimeout.createStopped(showHint, 5000, "lesson 3");
 // ...later, for example when the user taps Start:
 hintTimer.start();
@@ -87,7 +153,7 @@ hintTimer.start();
 
 ### Timer groups
 A group pauses and resumes a set of timers without touching the others, for example the timers of one lesson or one screen:
-```
+```js
 const lessonTimers = new SuperTimerGroup("lesson");
 lessonTimers.add(new SuperTimeout(showHint, 5000));
 lessonTimers.add(new SuperInterval(updateProgress, 1000));
@@ -105,15 +171,24 @@ A group's pause is one more separate pause, like a timer's own `.pause()` and th
 * A group cannot contain another group, so `.add(group)` throws an error.
 
 To cancel all of a group's timers at once, call `.clearTimers()`. It calls `.clear()` on each timer in the group that has not finished, including idle timers that were never started, and returns how many it cleared. It does not touch [pausables](#pausables), and a paused group stays paused.
-```
+```js
 lessonTimers.clearTimers();                   // the timers stay in the group: .restart() brings one back
 lessonTimers.clearTimers({ unlink: true });   // the timers also leave the group
 ```
 `{ unlink: true }` reaches only the timers it clears. Timers that had already completed or been cleared stay in the group; use `.remove(timer)` for those. Any other option, or a value other than `true` or `false`, throws an error, and the message points out a likely typo such as `{ unLink: true }`.
 
+A timer made inside a callback joins no group by itself, even when the timer that made it belongs to one. In a [chain of steps](#patterns-that-keep-working-under-pause-all), add each new step to the group:
+```js
+lessonTimers.add(new SuperTimeout(function () {
+  showStep(1);
+  lessonTimers.add(new SuperTimeout(showStep, 4000, 2)); // the next step joins the lesson too
+}, 3000));
+```
+If the group is paused when the new step is added, the step pauses at once.
+
 ### Pausables
 Things other than timers can pause along with them: any object with `pause()` and `resume()` methods, such as a game loop or a wrapper around a video. SuperTimeout calls those methods for you:
-```
+```js
 const gameLoop = {
   running: true,
   pause() { this.running = false; },
@@ -124,13 +199,49 @@ lessonTimers.add(gameLoop);  // also follows the lesson group's pause
 ```
 * `addSuperPausable(item)` makes the object follow the global pause, and `removeSuperPausable(item)` stops that. `group.add(item)` and `group.remove(item)` do the same for a group. Each returns `true` if it changed something and `false` if not. An object stays registered until you remove it.
 * The global pause holds only objects added with `addSuperPausable()`. An object that belongs only to groups follows only those groups.
-* The object's `pause()` is called when the first pause holds it, and `resume()` only when the last one lets go, so it never gets two `pause()` calls in a row. Adding it with `addSuperPausable()` during a global pause, or with `group.add()` to a paused group, calls `pause()` at once, and removing it from the last pause that holds it calls `resume()`.
+* The object's `pause()` is called when the first pause holds it, and `resume()` only when the last one lets go, so it never gets two `pause()` calls in a row. Adding it with `addSuperPausable()` during a global pause, or with `group.add()` to a paused group, calls `pause()` at once, and removing it from the last pause that holds it calls `resume()`. What the two methods return is ignored.
 * `addSuperPausable()` and `removeSuperPausable()` throw an error for timers, which already follow the global pause, and for groups.
 * `getActiveSuperTimerCount()` does not count pausables, but a group's `.size` does.
 
 If an object's `pause()` or `resume()` throws, SuperTimeout first records the change, then still pauses or resumes all the other timers and objects, and then throws that error. If several throw, it throws one `AggregateError` that holds them all. After a throw, SuperTimeout's own records are correct, but the object that threw may be left half paused or half resumed. A `.add()` or `addSuperPausable()` that throws has still added the object.
-## Methods
-Call `.start()`, `.pause()`, `.resume()`, `.clear()`, `.restart()`, or `.getPausedBy()` on either timer type.
+
+## API reference
+All of these are globals once `supertimeout.js` has loaded. [`supertimeout.d.ts`](./supertimeout.d.ts) describes the same API for TypeScript, and the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/supertimeout.js) is one file.
+
+### Global functions and classes
+| Name | What it does | Returns |
+|---|---|---|
+| `SuperTimeout` | A class: calls a callback once, after a delay. | |
+| `SuperInterval` | A class: calls a callback again and again, once per delay. | |
+| `SuperTimerGroup` | A class: a set of timers and pausables that pause and resume together. | |
+| `pauseAllSuperTimers()` | Starts the global pause, which holds every timer and every pausable added with `addSuperPausable()`. | nothing |
+| `resumeAllSuperTimers()` | Ends the global pause. Timers held by their own `.pause()` or by a group stay paused. | nothing |
+| `unpauseAllSuperTimers()` | Another name for `resumeAllSuperTimers()`. | nothing |
+| `getActiveSuperTimerCount()` | Counts the timers that are running or paused. Idle timers and pausables are not counted. | a number |
+| `addSuperPausable(item)` | Lets the global pause hold a [pausable](#pausables). | `true` if it was not added yet |
+| `removeSuperPausable(item)` | Stops the global pause from holding it. | `true` if it had been added |
+
+### Creating timers
+| Call | Gives |
+|---|---|
+| `new SuperTimeout(callback, delay, ...args)` | A timeout that starts at once. |
+| `new SuperInterval(callback, delay, ...args)` | An interval that starts at once. |
+| `SuperTimeout.createStopped(callback, delay, ...args)` | A timeout in the `"idle"` status that waits for `.start()`. |
+| `SuperInterval.createStopped(callback, delay, ...args)` | An interval in the `"idle"` status that waits for `.start()`. |
+
+`callback` must be a function. `delay` is in milliseconds. The delay must be a number greater than `0` and no larger than `2147483647` (about 24.8 days); any other value throws an error. Unlike native `setTimeout`, a delay of `0` is not allowed. A delay with a fraction is rounded up to a whole number. `args` are passed to the callback on every call. A timer that starts during a global pause, or while one of its groups is paused, starts paused.
+
+### Timer methods
+Call these on either timer type.
+
+| Method | What it does | Returns |
+|---|---|---|
+| `.start()` | Starts an idle timer (one made with `createStopped`). Does nothing to any other timer. | `true` if it started the timer |
+| `.pause()` | Adds the timer's own pause. | `true` if the call added it |
+| `.resume(options?)` | Releases the timer's own pause. With `{ ignoreGlobalPause: true }`, also lets the timer run through the current global pause. | `true` if the call changed something |
+| `.restart()` | Starts the timer over with its full delay, from any status. Releases the timer's own pause. | nothing |
+| `.clear()` | Stops the timer. `.restart()` runs it again. | nothing |
+| `.getPausedBy()` | Says what is holding the timer paused (see [Pausing one timer and pausing all](#pausing-one-timer-and-pausing-all)). | a frozen `{ self, global, groups }` snapshot |
 
 `.start()`, `.pause()`, and `.resume()` return `true` if the call changed something and `false` if it changed nothing:
 * `.start()` returns `true` when it starts an `"idle"` timer (one made with `createStopped`), even if a global pause holds the timer at once.
@@ -144,30 +255,67 @@ Calling `.start()` on a timer that `new` already started, or on one that has com
 SuperTimeout.start() was ignored: new already started this timer, and it is paused by the global pause (resumeAllSuperTimers() ends the global pause). Use SuperTimeout.createStopped() for a timer that waits for start().
 ```
 Calling `.start()` again on a timer you started with `.start()` or `.restart()` stays silent. `.pause()` and `.resume()` never warn, so pausing or resuming twice is harmless.
-## Properties
-`remainingTime` gives the timer's remaining time in milliseconds. It is a whole number, rounded up. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
 
-Remaining time is measured with `performance.now()`, or `Date.now()` where `performance.now()` is not available. With `performance.now()`, changing the computer's clock does not change the remaining time. In background tabs and while the device sleeps, timers behave the way the browser or Node makes them behave. SuperTimeout cannot make them fire on time there (see [Timer limits](#timer-limits)).
+### Timer properties
+These are read-only, on both timer types.
 
-These read-only properties are also available on both timer types:
-* `status`: `"idle"` (made with `createStopped` and not started yet), `"running"`, `"paused"`, `"cleared"`, or `"completed"`.
-* `delay`: the delay in milliseconds, rounded up to a whole number.
-* `isPaused`: `true` while the timer is paused.
+| Property | Value |
+|---|---|
+| `remainingTime` | Milliseconds until the timer fires next, as a whole number, rounded up. |
+| `status` | `"idle"` (made with `createStopped` and not started yet), `"running"`, `"paused"`, `"cleared"`, or `"completed"`. |
+| `delay` | The delay in milliseconds, rounded up to a whole number. |
+| `isPaused` | `true` while the timer is paused. |
 
-`getActiveSuperTimerCount()` returns how many timers are currently running or paused. Idle timers are not counted.
+`remainingTime` updates while the timer is running and stays fixed while it is paused. It equals the delay while the timer is idle, and is `0` once the timer has completed or been cleared. Example: `oneParticularTimer.remainingTime`. A paused timer whose remaining time is `0` is due: after `.resume()` it fires as soon as a `setTimeout` with a delay of `0` would. For intervals, see also [How `SuperInterval` keeps time](#how-superinterval-keeps-time).
 
-The delay must be a number greater than `0` and no larger than `2147483647` (about 24.8 days). Any other value throws an error.
+A `SuperInterval` never reaches `"completed"`; it runs until it is cleared.
+
+### `SuperTimerGroup`
+| Member | What it does | Returns |
+|---|---|---|
+| `new SuperTimerGroup(name?)` | Creates a group. The name is a string, or `null` or left out for an unnamed group. | |
+| `.add(item)` | Links a timer or adds a pausable. A timer stays linked through completing and clearing, so `.restart()` brings it back. | `true` for a new link, or a pausable not added yet |
+| `.remove(item)` | Removes a timer's link or a pausable. Also works on a completed or cleared timer, for which `.has()` is `false`. | `true` if the timer was linked or the pausable added |
+| `.has(item)` | Tells whether a running or paused timer, or a pausable, is in this group. | `true` or `false` |
+| `.pause()` | Pauses the group. | `true` if the call paused it |
+| `.resume()` | Resumes the group. | `true` if the call resumed it |
+| `.clearTimers(options?)` | Clears the group's running, paused, and idle timers. With `{ unlink: true }`, also removes their links. | how many timers it cleared |
+| `.name` | Read-only. | the name, or `null` |
+| `.isPaused` | Read-only. | `true` while the group is paused |
+| `.size` | Read-only. Counts running or paused timers, plus pausables. | a number |
+
+See [Timer groups](#timer-groups) for the rules in full.
+
+### Pausable objects
+A pausable is any object with `pause()` and `resume()` methods. Add it to the global pause with `addSuperPausable()` and to a group with `group.add()`. See [Pausables](#pausables) for when its methods are called.
+
+### What throws an error
+SuperTimeout throws an `Error` when:
+* a timer is created with a callback that is not a function, or with a delay that is not a number greater than `0` and no larger than `2147483647`;
+* `.resume(options)` or `.clearTimers(options)` gets something other than an options object, an unknown option, or an option value other than `true` or `false`, including `undefined`. The message points out a likely typo, or a bare `true` passed instead of an object;
+* `new SuperTimerGroup(name)` gets a name that is not a string or `null` (leaving the name out is fine);
+* `group.add(item)` gets a group, or anything that is not a timer or an object with `pause()` and `resume()` methods;
+* `addSuperPausable(item)` or `removeSuperPausable(item)` gets a timer or a group, or `addSuperPausable(item)` gets an object without `pause()` and `resume()` methods.
+
+When a [pausable](#pausables)'s own `pause()` or `resume()` throws, the call that made it pause or resume throws that error afterwards, or one `AggregateError` if several threw. Those calls are `pauseAllSuperTimers()`, `resumeAllSuperTimers()`, `group.pause()`, `group.resume()`, `group.add()`, `group.remove()`, `addSuperPausable()`, and `removeSuperPausable()`.
+
+When a timer's callback throws, SuperTimeout does not catch the error, just as native timers do not. A `SuperTimeout` is then completed. A `SuperInterval` keeps ticking: the error stops only that tick, like the native `setInterval`.
+
+## Timing
 
 ### How `SuperInterval` keeps time
 `SuperInterval` keeps its own schedule instead of using `setInterval`, so it behaves the same in every browser and in Node. Each tick is due one `delay` after the previous tick was due:
 * A tick that runs a little late, by no more than 50 ms (or half the delay, if that is smaller), counts as normal timer imprecision. The next tick comes that much sooner, so the interval keeps its rate.
 * A tick that runs later than that, for example after a slow callback or while the page is busy, restarts the schedule. The next tick comes a full `delay` after it, and later ticks move back. Missed ticks are never fired in a burst.
 
+The 50 ms limit is fixed: there is no setting to change it.
+
 `remainingTime` always tells when the next tick is due, so inside a tick that ran 10 ms late it reads `delay - 10`, and pausing there keeps that time.
 
 Browsers can still hold timers back, for example in background tabs or while the device sleeps. For a clock or a countdown that must show the real time that has passed, work it out from `performance.now()` or `Date.now()` on each tick instead of counting ticks.
 
-If you test your code with Node's fake timers (`mock.timers` in `node:test`), advance the clock one period at a time. Those fake timers run everything due within one `tick()` at that tick's end time, so to `SuperInterval` a single `tick(1000)` looks like one very late tick. With a 100 ms interval it gives 1 callback, where the native `setInterval` gives 10.
+### The clock, background tabs, and sleep
+Remaining time is measured with `performance.now()`, or `Date.now()` where `performance.now()` is not available. With `performance.now()`, changing the computer's clock does not change the remaining time. In background tabs and while the device sleeps, timers behave the way the browser or Node makes them behave. SuperTimeout cannot make them fire on time there (see [Timer limits](#timer-limits)).
 
 ### Timer limits
 Both timer types run on the browser's or Node's own `setTimeout`, so they can never fire sooner or more precisely than it allows:
@@ -178,14 +326,16 @@ Both timer types run on the browser's or Node's own `setTimeout`, so they can ne
 
 While a timer is overdue, its `remainingTime` reads `0` until the callback runs.
 
-See the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/supertimeout.js).
-## Warning
+### Testing with fake timers
+If you test your code with Node's fake timers (`mock.timers` in `node:test`), advance the clock one period at a time. Those fake timers run everything due within one `tick()` at that tick's end time, so to `SuperInterval` a single `tick(1000)` looks like one very late tick. With a 100 ms interval it gives 1 callback, where the native `setInterval` gives 10.
+
+## Things to watch for
 One difference to remember when clearing timers:
 * Calling `clearTimeout(undefined)` or `clearInterval(undefined)` is allowed.
 * Calling `.clear()` on an undefined variable throws an error.
 
 If a timer variable might not hold a timer yet, for example when a Stop button can be pressed before the timer starts, use optional chaining (`?.`):
-```
+```js
 let oneParticularTimer; // not started yet
 
 oneParticularTimer?.clear(); // does nothing instead of throwing
@@ -194,42 +344,38 @@ oneParticularTimer?.clear(); // does nothing instead of throwing
 
 `?.` cannot help with a variable that was never declared (no `let`, `const`, or `var` anywhere); that still throws a `ReferenceError`. Browsers released before 2020 (before Chrome 80 or Firefox 74) do not understand `?.`. For those, write `if (oneParticularTimer) { oneParticularTimer.clear(); }` instead.
 
-To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`. Wrapped as [pausables](#pausables), they follow `pauseAllSuperTimers()` and your groups.
-## Installation
-Get `supertimeout.js`, host it with your own files, and include it in your HTML like,
-```
-<script src="/the/path/to/supertimeout.js">/*Pausable timeouts and intervals*/</script>
-```
-`supertimeout.js` on the `main` branch is the in-development 2.0.0 described here, and it can change until 2.0.0 is released.
+## Browser and Node support
+SuperTimeout-JS uses no `window`, `document`, or other page-only features, so it runs in a page, in a Web Worker, and in Node.
 
-A CDN link that names a fixed version will be published with the 2.0.0 release.
+**Browsers:**
+* Chromium-based browsers with the engine of Chrome 96 or newer. That includes Samsung Internet 17 and Chrome 106 on Android 6, and Chrome 109 and Edge 109 on Windows 7.
+* Firefox 115 or newer, the last version for Windows 7.
+* Safari 14.1 or newer, judging by documented feature support. No version of Safari has been tested.
+* Not Internet Explorer, in any version.
 
-Loading `supertimeout.js` more than once on the same page is safe, for example when a plugin brings its own copy. The first copy that loads is kept and the later ones do nothing, so `pauseAllSuperTimers()` still reaches every timer. If a later copy is a different version, a warning appears in the browser console naming both versions.
+These minimum versions come from documented feature support (MDN's compatibility data), not from running those browsers. The newest features the file uses are `#` private fields (Chrome 74, Firefox 90, Safari 14.1), `AggregateError` (Chrome 85, Firefox 79, Safari 14), and `globalThis` (Chrome 71, Firefox 65, Safari 12.1). Test runs use current versions of Chrome, Edge, and Firefox, in a page and in a Web Worker.
 
-Do not load `@main` from a CDN. It follows the `main` branch, so your page would switch versions without warning. Older copies of this README suggested `@main`. If your page uses it, it already receives the in-development 2.0.0. See [Upgrading from 1.0](#upgrading-from-10), and switch to a copy you host yourself or to the 2.0.0 link once it is published.
+**Node:** tested on Node 22, 24, and 26; older versions are not tested. By documented feature support, the file loads on Node 12 or newer, but `AggregateError`, which it uses when several pausables throw, came in Node 15. Below Node 16 it measures time with `Date.now()` instead of `performance.now()`. There is no npm package yet: ways to load the library with `import` or `require` come with the package.
 
-### TypeScript and editor hints
-[`supertimeout.d.ts`](./supertimeout.d.ts) describes the whole API for TypeScript. It changes nothing at runtime, and browsers never load it. Put it next to your copy of `supertimeout.js` and point to it from your code with a relative path:
-```
+## TypeScript
+[`supertimeout.d.ts`](./supertimeout.d.ts) describes the whole API for TypeScript 4.9 or newer (checked with 4.9.5 and 7.1.2). It changes nothing at runtime. Put it next to your copy of `supertimeout.js` and point to it with a relative path, or list it under `files` or `include` in `tsconfig.json`:
+```ts
 /// <reference path="./supertimeout.d.ts" />
 ```
-In a TypeScript project you can list it under `files` or `include` in `tsconfig.json` instead. The same comment works in a JavaScript file: add `// @ts-check` at the top too, and TypeScript checks that file against these types.
+The same comment works in a JavaScript file with `// @ts-check` at the top.
 
-The types catch these mistakes before your code runs:
-* Extra arguments that do not match the callback, such as `new SuperTimeout((n: number) => {}, 100, "x")`. Inside the callback, the arguments get their types from the values you pass, and `this` is the timer.
-* Misspelled options, such as `timer.resume({ ignoreGlobalPuase: true })` or `group.clearTimers({ unlnk: true })`.
-* A group added to a group, and a timer or a group passed to `addSuperPausable()` or `removeSuperPausable()`, also when the value's type only says it might be one. The error message says why.
-* A status that does not exist, such as `timer.status === "complete"`.
+The types catch callback arguments that do not match the extra arguments, misspelled options such as `{ ignoreGlobalPuase: true }`, statuses that do not exist such as `"complete"`, a group added to a group, and a timer or a group passed to `addSuperPausable()` or `removeSuperPausable()`, also when the value's type only says it might be one. In a callback, `this` is typed as the timer. They also name the shapes the API uses: `SuperTimer` (either kind of timer), `SuperTimerStatus`, `SuperPausable`, `SuperTimerPausedBy`, `SuperTimerResumeOptions`, and `SuperTimerGroupClearOptions`. `SuperTimer` is a type only, with no global behind it, so use `instanceof SuperTimeout` or `instanceof SuperInterval`.
 
-They also give names to the shapes the API uses: `SuperTimer` (either kind of timer), `SuperTimerStatus`, `SuperPausable`, `SuperTimerPausedBy`, `SuperTimerResumeOptions`, and `SuperTimerGroupClearOptions`. `SuperTimer` is a type only. There is no `SuperTimer` global, so `instanceof SuperTimer` does not work; use `instanceof SuperTimeout` or `instanceof SuperInterval`.
+What they cannot do:
+* Check the delay range. That happens when the timer is created.
+* Reject `{ ignoreGlobalPause: undefined }` or `{ unlink: undefined }`, unless your project turns on `exactOptionalPropertyTypes`, but the library throws on them. Leave the option out instead.
+* Type the classes on `globalThis`: write `SuperTimeout`, not `globalThis.SuperTimeout` or `window.SuperTimeout`. The functions, such as `globalThis.pauseAllSuperTimers()`, are typed there.
+* Describe `import`: they cover the `<script>` version, and types for `import` come with the package.
 
-What the types cannot do:
-* They cannot check that a delay is greater than 0 and at most `2147483647` ms. That is still checked when the timer is created.
-* TypeScript accepts `{ ignoreGlobalPause: undefined }` and `{ unlink: undefined }` unless your project turns on `exactOptionalPropertyTypes`, but the library throws on them. Leave the option out instead.
-* The classes are typed as globals, so write `SuperTimeout`, not `globalThis.SuperTimeout` or `window.SuperTimeout`. The script does put them on `globalThis`, but TypeScript does not know that. The functions, such as `globalThis.pauseAllSuperTimers()`, are typed there.
-* They describe the `<script>` version only. Types for `import` come with the package.
+## Versioning
+Releases follow [semantic versioning](https://semver.org/): a version that can break existing code gets a new major number, new features a new minor number, and fixes a new patch number. [CHANGELOG.md](./CHANGELOG.md) lists what changed in each version.
 
-They need TypeScript 4.9 or newer, and are checked with TypeScript 4.9.5 and 7.1.2.
+Until 2.0.0 is released, the file's version is `2.0.0-dev`, and anything in it can still change. The version is in the comment at the top of `supertimeout.js`.
 
 ## Upgrading from 1.0
 Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and changes some of the API. If your code was written for 1.0, check these:
@@ -248,8 +394,10 @@ Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and
 | `pauseAllSuperTimers()` paused only the timers that existed at that moment | The global pause lasts until `resumeAllSuperTimers()`. Timers created, started, or restarted during it start paused. |
 | `SuperInterval` ran on the browser's `setInterval`, so its timing after a late tick differed between browsers | It keeps its own schedule, the same everywhere (see [How `SuperInterval` keeps time](#how-superinterval-keeps-time)). |
 
-New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), `createStopped()` and `.start()`, `.getPausedBy()`, [timer groups](#timer-groups) and [pausables](#pausables) (`SuperTimerGroup`, `addSuperPausable()`, `removeSuperPausable()`), extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`), and [TypeScript types](#typescript-and-editor-hints). 1.0 silently ignored extra arguments.
-## Developers
-You may use or fork this repository under the terms stated in [LICENSE](./LICENSE) (Community Source-Available License: free for individuals, schools/non-profits, and organizations with fewer than 10 people; larger organizations require a separate license).
+New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Timer properties](#timer-properties)), `createStopped()` and `.start()`, `.getPausedBy()`, [timer groups](#timer-groups) and [pausables](#pausables) (`SuperTimerGroup`, `addSuperPausable()`, `removeSuperPausable()`), extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`), and [TypeScript types](#typescript). 1.0 silently ignored extra arguments.
+
+## License
+SuperTimeout-JS is source-available, not open source. Under the Community Source-Available License, it is free for individuals, for schools and non-profits, and for organizations with fewer than 10 people, commercial use included. Larger organizations need a separate license. You may use or fork this repository under the terms stated in [LICENSE](./LICENSE).
+
 ## History
-__supertimeout.js__ has been created during the development of [THE SPEAKWORLDLANGUAGES WEB APP](https://speakworldlanguages.github.io/)
+__supertimeout.js__ has been created during the development of THE SPEAKWORLDLANGUAGES WEB APP.
