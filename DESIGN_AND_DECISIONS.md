@@ -505,10 +505,10 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Choice:**
   - **Order:** the optional browser add-on is built first, and the npm package comes after it. This reverses the order in “Pause only our own timers; freezing more comes through DOM-free pausables, then an optional add-on”.
   - **Never aggressive.** The add-on never replaces or patches browser built-ins (`requestAnimationFrame`, `HTMLMediaElement.prototype.play`, the `AudioContext` constructor, and so on). The aim is the most graceful behavior: feature-rich without entering the risk zone.
-  - **The page scan and the adapters are pausables** that the caller adds with `addSuperPausable()` or `group.add()`. They never hook into the core by themselves and do not need the core loaded. (Whether the frame loop follows the global pause by itself, as `SuperInterval` does, is one of the frame-loop questions.)
+  - **The page scan and the adapters are pausables** that the caller adds with `addSuperPausable()` or `group.add()`. They never hook into the core by themselves and do not need the core loaded. (Whether the frame loop follows the global pause by itself, as `SuperInterval` does, is one of the frame-loop questions.) *(Settled on 2026-12-22: it does; see “`FrameLoop` is a real super timer, through an internal core hook”.)*
   - **Things it finds by itself (scanning):** media elements in the page (`querySelectorAll('audio, video')`), everything `document.getAnimations()` returns (CSS animations, CSS transitions, `element.animate()`), and the outermost inline `<svg>` elements, through `pauseAnimations()`. The test for this category: can every existing member be found without the caller passing it in?
   - **Things it can pause only when handed them:** ready-made adapters for standard browser types: any media element, in the page or not (for example `new Audio()`), and any `AudioContext`.
-  - **A pausable frame loop** (a `requestAnimationFrame` loop that leaves paused time out of its frame timing) is part of this add-on, because handling games is a primary goal. Its own details are still open.
+  - **A pausable frame loop** (a `requestAnimationFrame` loop that leaves paused time out of its frame timing) is part of this add-on, because handling games is a primary goal. Its own details are still open. *(Settled on 2026-12-22 in the six `FrameLoop` entries below.)*
   - **Not in this add-on:**
     - `speechSynthesis`: the add-on will not try to pause it, and its source says so in a brief comment.
     - Auto-pause when the tab is hidden: left for later, if ever. If it is built, it will be yet another separate add-on.
@@ -585,7 +585,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - **Page scan:** `SuperTimeoutExtras.AllMediaAndAnimationsPausable(options)`. “All” says it finds them by itself; “animations” covers CSS animations, CSS transitions, `element.animate()` and SVG animations.
   - **Adapters:** `SuperTimeoutExtras.MediaPausable(element)` and `SuperTimeoutExtras.AudioContextPausable(context)`. They check their input by its shape, not only with `instanceof`, so elements and contexts from another window are accepted. A `SuperTimeoutExtras.AnimationPausable` can be added later without breaking anything.
   - **Refusal callback option:** `onResumeRefused({ item, kind, error })`, one object so fields can be added later.
-  - **Frame loop:** `SuperTimeoutExtras.FrameLoop`, a working name to confirm with the frame loop's pausing question. “Pausable” marks wrappers around things that already exist; the loop is an active thing, like `SuperInterval`.
+  - **Frame loop:** `SuperTimeoutExtras.FrameLoop`, a working name to confirm with the frame loop's pausing question. “Pausable” marks wrappers around things that already exist; the loop is an active thing, like `SuperInterval`. *(Confirmed on 2026-12-22.)*
   - The core's names are not changed.
 - **Alternatives considered:**
   - File names: `supertimeout-browser.js` and `supertimeout-dom.js` (technical), `supertimeout-extension.js` (confusable with browser extensions), `supertimeout-expansion.js`, `supertimeout-plus.js`, `supertimeout-pro.js` (suggests a paid edition).
@@ -608,7 +608,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - **A self-contained check page run by hand on the owner's devices:** a Windows 7 PC with the last Chrome, Edge and Firefox for Windows 7 (expected 109, 109 and 115 ESR; Firefox 115 is itself a floor version), and an old Android phone whose Chrome is stuck at its last version. The exact versions are read on the devices at test time. The page uses plain `<script>` tags (no `fetch()`, no ES modules), shows results as selectable text, and offers a copy button where the clipboard is allowed. It reaches Windows 7 as a USB copy opened as `file://`, and the phone through a small server on the development PC over the home network (GitHub Pages later, once a demo page is approved). The same visit covers the manual-only checks (autoplay refusal and tap to continue, a resume that stays pending, a real hidden tab, audio interruptions as observations) and also runs the core's check page.
   - **Chromium 96** (standing in for Samsung Internet 17) only if no device reaches that level: a build tied to the M96 release, with its build number recorded, downloaded only after the owner agrees.
   - **TypeScript:** `supertimeout-extras.d.ts`, with its public signatures checked on TypeScript 4.9 and the current release.
-  - **Feature versions** (MDN data) for `getAnimations({ subtree })`, `CSSAnimation`, the `finish` and `cancel` events, `AudioContext` `suspend()` / `resume()` / `statechange`, `animationsPaused()`, and `reportError()` if it is chosen. Frame-loop checks, including `requestAnimationFrame` in Web Workers, come with the frame-loop questions.
+  - **Feature versions** (MDN data) for `getAnimations({ subtree })`, `CSSAnimation`, the `finish` and `cancel` events, `AudioContext` `suspend()` / `resume()` / `statechange`, `animationsPaused()`, and `reportError()` if it is chosen. Frame-loop checks, including `requestAnimationFrame` in Web Workers, come with the frame-loop questions. *(Settled on 2026-12-22: dedicated workers are supported and tested; see “`FrameLoop` supports dedicated Web Workers in 2.1.0”.)*
 - **Alternatives considered:**
   - Following “Verify the floor from documented feature support” alone: the add-on depends on behavior (events, their order, the CSS override, refusals), which compatibility tables do not record.
   - jsdom: an npm dependency, and it does not implement real media or animation behavior.
@@ -624,7 +624,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Choice:**
   - The core ships as **2.0.0**: a Git tag `v2.0.0` and a version-pinned jsDelivr link, with no npm package. Before tagging, the core's check page runs on the owner's Windows 7 PC and Android phone.
   - The add-on ships later as **2.1.0**, together with the first npm package, which carries the core and the add-on.
-  - Whether `FrameLoop` is labeled experimental in 2.1.0, or follows later, is decided with the frame-loop questions.
+  - Whether `FrameLoop` is labeled experimental in 2.1.0, or follows later, is decided with the frame-loop questions. *(Settled on 2026-12-22: experimental in 2.1.0; see “`FrameLoop` is experimental in 2.1.0”.)*
   - Each release step (version change, tag, push) stays the owner's call.
 - **Alternatives considered:**
   - Core and add-on together as 2.0.0: one launch and one device visit, but the finished core waits for the add-on and the frame loop.
@@ -633,6 +633,103 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:**
   - Two device visits: the core's before 2.0.0, the add-on's before 2.1.0.
   - The first npm version is 2.1.0.
+
+### 2026-12-22 — `FrameLoop` is a real super timer, through an internal core hook
+
+- **Choice:**
+  - `SuperTimeoutExtras.FrameLoop` behaves as a super timer: its own `pause()` / `resume()`, the global pause by itself, `group.add(loop)` as a timer, `getPausedBy()`, `resume({ ignoreGlobalPause: true })`, `status`, `createStopped()` / `start()` / `clear()` / `restart()`, and it is counted by `getActiveSuperTimerCount()`. `addSuperPausable(loop)` throws, as for any timer.
+  - It has no `delay` and no `remainingTime`: a frame loop has no fixed period, and made-up values would mislead.
+  - **The core gains, in 2.1.0, an internal and versioned factory** on its existing hidden load marker (`Symbol.for("SuperTimeout-JS")`), and its timer base learns a delay-free mode. The base class itself is not exposed. The hook is documented as internal and unsupported for third parties. The core stays DOM-free: `requestAnimationFrame` and `cancelAnimationFrame` are supplied by the add-on through the core's existing per-kind schedule and cancel steps, and the core's existing token keeps outdated frame callbacks from running.
+  - The loop is built on the core's timer base internally, so `group.add()`, which already accepts timers, works unchanged.
+  - **The add-on looks up the core when the first `FrameLoop` is created**, not when its file loads, so script order does not matter. A missing or incompatible core gives a clear error at that moment. The page scan and the adapters never need the core.
+  - **The name `FrameLoop` is confirmed:** it is a timer, not a wrapper, so it has no “Pausable” suffix.
+- **Alternatives considered:**
+  - A pausable the caller adds with `addSuperPausable()` or `group.add()`: independent of the core, but different from `SuperInterval`, easy to forget, and the core's final `resume()` would undo an app's own `pause()` of the loop.
+  - A pausable that registers itself with the core when created: groups stay awkward, and it breaks the rule that the add-on never hooks into the core by itself.
+  - Exposing the core's timer base class: a larger and harder-to-change promise.
+  - Telling users to load the core first.
+- **Compatibility impact:** None for the floor: `requestAnimationFrame` and `cancelAnimationFrame` are Chrome 24 / Edge 12 / Firefox 23 on the page (MDN data). The core change is additive and internal.
+- **Why:** Games are a primary goal, and a frame loop that shares every pause and group rule with `SuperInterval` is learned once and never mixes holds. The core already had the scheduling seam. Reviewed by Codex, which also chose this behavior; its concern that cancelling assumes `clearTimeout`, and that groups refuse timers, did not hold for the core's code.
+- **Consequence:**
+  - Building the core change still needs the owner's go-ahead when the add-on is built.
+  - `FrameLoop` needs the core loaded and of a compatible version; the page scan and the adapters do not.
+
+### 2026-12-22 — `FrameLoop`: start state
+
+- **Choice:**
+  - Like the core's timers: `new SuperTimeoutExtras.FrameLoop(callback)` starts at once, and `FrameLoop.createStopped(callback)` makes an idle loop that waits for `start()`.
+  - The first callback comes on a frame the browser delivers, never during `new`, `start()` or `restart()`, and no delay before it is promised.
+  - At most one frame request is ever pending; `start()` on a running loop gives the core's one-time warning and changes nothing.
+  - Created or started under the global pause or in a paused group, the loop is held with no frame requested until the hold clears, following the logged timer rules. In a hidden tab it stays logically running; the hidden tab is not a hold.
+  - Creating a loop where `requestAnimationFrame` or `cancelAnimationFrame` is missing throws an error that names the missing function. Only their existence is checked at creation; whether they behave correctly is what the browser and device checks cover.
+- **Alternatives considered:**
+  - Stopped by default, so every loop needs `start()`: the only class in the library that would differ, and `createStopped()` already covers loops that wait for assets.
+- **Compatibility impact:** None.
+- **Why:** Consistent with the core and with native `requestAnimationFrame`, which schedules the next frame. Reviewed by Codex, which also chose this option and added the cases above.
+- **Consequence:** None beyond the tests.
+
+### 2026-12-22 — `FrameLoop`: the callback, `frame.delta`, `frame.runTime`, and `maxDelta`
+
+- **Choice:**
+  - The callback is called as `callback.call(loop, frame)`: `this` is the loop, and it receives one `frame` object, new for each callback and read-only in the types (not frozen at runtime), so fields can be added later.
+  - **`frame.delta`:** active milliseconds since the previous callback, with every hold removed (own, global, group), then capped at `maxDelta`. It is 0 on the first callback after creation, `start()` from idle, or `restart()`, and never negative. A resume needs no special rule: the delta after it is only the running time on both sides of the hold.
+  - **`frame.runTime`:** the loop's own clock, the sum of the deltas. It starts at 0 at creation, at `start()` from idle and at `restart()`, and is kept across a normal resume.
+  - Measured with the `requestAnimationFrame` timestamp between frames and `performance.now()` where a hold starts or ends; tiny negative results are clamped to 0. `Date.now()` is never used.
+  - **`maxDelta` option, default 100 ms:** a delta above it is reported as `maxDelta`, so the first callback after a hidden tab or on a very slow device does not make a game jump. It must be a positive number or `Infinity`.
+  - Constructors: `new FrameLoop(callback, options?)` and `FrameLoop.createStopped(callback, options?)`, with options checked strictly and typo hints, like the core's `resume()` options. No extra callback arguments.
+  - Left out for now, and addable later without breaking anything: the browser's own frame timestamp and a frame counter.
+  - The README explains that with a cap, `runTime` is a simulation clock that can fall behind real time, and that `maxDelta: Infinity` gives true elapsed time. It adds a recipe for fixed-step updates, because a cap alone does not make physics stable.
+- **Alternatives considered:**
+  - Positional arguments such as `(time, delta)`: could never grow.
+  - Forcing `delta` to 0 after every resume: would drop up to a frame of real running time.
+  - Cap off by default: true deltas, but games would have to remember to set it.
+  - Extra callback arguments like the core's `(callback, delay, ...args)`: native `requestAnimationFrame` has none, and they cannot share the slot with an options object.
+  - Clock names `time` (mistakable for the browser's timestamp), `gameTime` and `activeTime` (rejected by the owner), `playTime`, `elapsed`, `currentTime`, `total`.
+- **Compatibility impact:** None.
+- **Why:** One extensible object, a delta that ignores pauses, and a protective cap serve the primary audience, games. `runTime` matches the core's `"running"` status: paused time is not running time. Reviewed by Codex, which agreed on the shape, the measurement, the cap and its default.
+- **Consequence:** Tests cover the resets, holds inside and across frames, the cap, and negative clamping.
+
+### 2026-12-22 — `FrameLoop`: errors and control from inside the callback
+
+- **Choice:**
+  - `FrameLoop` follows `SuperInterval`'s rules exactly: the next frame is requested before the callback runs.
+  - **A throwing callback** is not caught. The error is reported as an uncaught exception, only that callback is cut short, and the loop keeps running. The HTML standard reports exceptions from frame callbacks and keeps running the other callbacks of that frame.
+  - **`pause()`, pause-all or a group pause, `clear()`, and `restart()` inside the callback** cancel the pending frame. `restart()` requests one new frame, resets `runTime`, and leaves the current `frame` object as it was. `pause()` followed by `resume()` leaves exactly one request.
+  - The loop's own internal failures are never reported as callback errors.
+  - The README says: at most one frame request is pending, not counting the callback that is running; a throw does not undo changes made before it; errors are reported as uncaught exceptions, with no promise about how consoles show them; a callback that throws on every frame reports an error on every frame. “What throws an error” gets a `FrameLoop` line.
+- **Alternatives considered:**
+  - Stopping or pausing the loop after a throw: differs from the core, and one unlucky error would silently freeze a game. An opt-in `stopOnError` option can come later if users ask.
+  - Requesting the next frame after the callback: no timing benefit, and a throw would end the loop.
+- **Compatibility impact:** None.
+- **Why:** One rule for every recurring timer in the library. Reviewed by Codex, which agreed and supplied the README wording.
+- **Consequence:** None beyond the tests and the README.
+
+### 2026-12-22 — `FrameLoop` supports dedicated Web Workers in 2.1.0
+
+- **Choice:**
+  - `FrameLoop` works in dedicated Web Workers, documented and tested, because drawing in a worker is how older phones get the most frames per second.
+  - It looks up `requestAnimationFrame` on `globalThis`, never `window`. In shared workers, service workers, and workers started by another worker in Chromium, creating a loop throws the error that names the missing function.
+  - A worker has its own copy of the library, so the page's `pauseAllSuperTimers()` does not reach a loop in a worker; the app sends the worker a message.
+  - In a worker, creating the page scan or an adapter throws a clear error; loading the file never throws.
+  - The README gets an “In a Web Worker” note.
+- **Alternatives considered:**
+  - Main thread only in 2.1.0: the loop would have worked in workers anyway, untested and undocumented.
+- **Compatibility impact:** Within the floor, by MDN data (checked 2026-12-22): `requestAnimationFrame` and `cancelAnimationFrame` in dedicated workers are Chrome 69 (not in workers started by another worker), Edge 79, Firefox 99, Safari 16.4, Android WebView 67. `OffscreenCanvas`, which games use to draw in a worker, is Chrome 69, Firefox 105, Safari 16.4 (WebGL in Safari 17). Chrome 96 / 106 / 109 and Firefox 115 have both.
+- **Why:** The owner's goal of the best frame rate on older phones; within the floor at almost no cost, because the loop never relies on `window`.
+- **Consequence:** The worker case joins “Add-on testing”: headless browsers' workers, and the owner's Windows 7 PC and Android phone.
+
+### 2026-12-22 — `FrameLoop` is experimental in 2.1.0
+
+- **Choice:**
+  - `FrameLoop` ships in 2.1.0 labeled **experimental**: its names and behavior may change in a minor release (2.x), as a documented exception to semantic versioning. The label is shown in the README, the CHANGELOG, and the type definitions (`@experimental`).
+  - The label applies to `FrameLoop` only; the page scan and the adapters ship as stable.
+  - Declaring it stable later is a minor release.
+- **Alternatives considered:**
+  - Stable in 2.1.0, after a release candidate (2.1.0-rc under npm's `next` tag) used in a real app or game: semantic versioning's own tool, with no per-feature exception.
+  - Stable in 2.1.0 without a trial: a design mistake would then need 3.0 for the whole library, because the core and the add-on share one version number.
+- **Compatibility impact:** None.
+- **Why:** The owner's choice after weighing the options above. The loop's correctness can be tested closely, but its API shape is the part most likely to need changes once games use it, and the label keeps that from forcing a major version on the core.
+- **Consequence:** Users who accept any 2.x (`^2.1.0`) may get a changed `FrameLoop` in an update; the README and CHANGELOG say so plainly.
 
 ---
 
