@@ -23,7 +23,7 @@ Goal: raise this library to **commercial quality** (correct timers, versionable 
 - **New files need a separate yes** in chat, except:
   - `TRIMMED.md` — approved archive for text removed from shipped source. Create it on the first trim if it is missing.
   - This `AGENTS.md` — already requested.
-- `LICENSE`, `CHANGELOG.md`, `test/supertimeout.test.js`, and `.github/workflows/test.yml` already exist; edit them as needed when approved work touches them.
+- `LICENSE`, `CHANGELOG.md`, `supertimeout.d.ts`, `test/supertimeout.test.js`, `test/types-check.ts`, and `.github/workflows/test.yml` already exist; edit them as needed when approved work touches them.
 - Do not add `package.json`, `dist/`, more CI workflows, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
 
 ---
@@ -69,6 +69,7 @@ Current names (unreleased 2.0.0, see `CHANGELOG.md`):
 - Groups: `new SuperTimerGroup(name?)` with `add`, `remove`, `has`, `pause`, `resume`, `clearTimers(options?)`, and read-only `name`, `isPaused`, `size`. Pausables (objects with `pause()` / `resume()`) join the global pause with `addSuperPausable` / `removeSuperPausable` and groups with `group.add` (see `DESIGN_AND_DECISIONS.md`, the “Timer groups” entries).
 - Pausing uses independent holds: a timer's own `pause()` and the global pause are separate, and the global pause lasts until `resumeAllSuperTimers()` (see `DESIGN_AND_DECISIONS.md`, “Pause model”).
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
+- Types: `supertimeout.d.ts` describes all of the above for TypeScript 4.9 and newer (see `DESIGN_AND_DECISIONS.md`, “TypeScript types”).
 
 The 1.0 global list `listOfAllTickingSuperTimers` was removed by the confirmed 2.0 break (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not bring it back without a decision.
 
@@ -85,6 +86,7 @@ When TopraksoyEarthmanTsuchimoto has approved work on the shipped file:
 - **Never treat trimmed text as disposable.** Move removed comments, earlier statements, and narrative into **`TRIMMED.md`** (dated sections, enough context to restore). If a trim would lose information and you cannot archive it, stop.
 - Do not use `window`, `document`, or other DOM APIs in the library. It must run in **browsers and Node** even before an official package.
 - Do **not** change how globals are exposed until packaging is approved. The one approved exception is the load guard: a second copy keeps the first copy's globals (see `DESIGN_AND_DECISIONS.md`, “When the script loads twice, the first copy wins”). Keep it, and keep the `VERSION` constant in step with the header comment.
+- Keep `supertimeout.d.ts` in step with the API, and its version line with `VERSION`. Every API change updates it and `test/types-check.ts`, and the check must pass on TypeScript 4.9 and the current release (commands at the top of the check file). TypeScript runs only through `npx`; do not add it to the repository (`package.json`, `node_modules`, `tsconfig.json`) without a go-ahead.
 
 Private `#` fields (Chrome 74+ / Firefox 90+) and `#` methods (Chrome 84+ / Firefox 90+) are within the floor. The shipped source already uses `#` fields plus module-private symbols (confirmed in the 2.0 decision). Adopting other newer syntax still needs a compatibility check first.
 
@@ -157,7 +159,9 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 ### Source, tests, and examples
 
 - [supertimeout.js](supertimeout.js) — shipped library source.
+- [supertimeout.d.ts](supertimeout.d.ts) — TypeScript types for the script-tag globals.
 - [test/supertimeout.test.js](test/supertimeout.test.js) — automated timer tests.
+- [test/types-check.ts](test/types-check.ts) — compile-time checks for `supertimeout.d.ts`; run with the TypeScript compiler, not `node --test`.
 - [.github/workflows/test.yml](.github/workflows/test.yml) — runs the tests on GitHub (Node 22, 24, 26) for every push and pull request.
 - [supertimeout_example.html](supertimeout_example.html) — timeout demo.
 - [superinterval_example.html](superinterval_example.html) — interval demo.

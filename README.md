@@ -208,6 +208,29 @@ Loading `supertimeout.js` more than once on the same page is safe, for example w
 
 Do not load `@main` from a CDN. It follows the `main` branch, so your page would switch versions without warning. Older copies of this README suggested `@main`. If your page uses it, it already receives the in-development 2.0.0. See [Upgrading from 1.0](#upgrading-from-10), and switch to a copy you host yourself or to the 2.0.0 link once it is published.
 
+### TypeScript and editor hints
+[`supertimeout.d.ts`](./supertimeout.d.ts) describes the whole API for TypeScript. It changes nothing at runtime, and browsers never load it. Put it next to your copy of `supertimeout.js` and point to it from your code with a relative path:
+```
+/// <reference path="./supertimeout.d.ts" />
+```
+In a TypeScript project you can list it under `files` or `include` in `tsconfig.json` instead. The same comment works in a JavaScript file: add `// @ts-check` at the top too, and TypeScript checks that file against these types.
+
+The types catch these mistakes before your code runs:
+* Extra arguments that do not match the callback, such as `new SuperTimeout((n: number) => {}, 100, "x")`. Inside the callback, the arguments get their types from the values you pass, and `this` is the timer.
+* Misspelled options, such as `timer.resume({ ignoreGlobalPuase: true })` or `group.clearTimers({ unlnk: true })`.
+* A group added to a group, and a timer or a group passed to `addSuperPausable()` or `removeSuperPausable()`, also when the value's type only says it might be one. The error message says why.
+* A status that does not exist, such as `timer.status === "complete"`.
+
+They also give names to the shapes the API uses: `SuperTimer` (either kind of timer), `SuperTimerStatus`, `SuperPausable`, `SuperTimerPausedBy`, `SuperTimerResumeOptions`, and `SuperTimerGroupClearOptions`. `SuperTimer` is a type only. There is no `SuperTimer` global, so `instanceof SuperTimer` does not work; use `instanceof SuperTimeout` or `instanceof SuperInterval`.
+
+What the types cannot do:
+* They cannot check that a delay is greater than 0 and at most `2147483647` ms. That is still checked when the timer is created.
+* TypeScript accepts `{ ignoreGlobalPause: undefined }` and `{ unlink: undefined }` unless your project turns on `exactOptionalPropertyTypes`, but the library throws on them. Leave the option out instead.
+* The classes are typed as globals, so write `SuperTimeout`, not `globalThis.SuperTimeout` or `window.SuperTimeout`. The script does put them on `globalThis`, but TypeScript does not know that. The functions, such as `globalThis.pauseAllSuperTimers()`, are typed there.
+* They describe the `<script>` version only. Types for `import` come with the package.
+
+They need TypeScript 4.9 or newer, and are checked with TypeScript 4.9.5 and 7.1.2.
+
 ## Upgrading from 1.0
 Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and changes some of the API. If your code was written for 1.0, check these:
 
@@ -225,7 +248,7 @@ Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and
 | `pauseAllSuperTimers()` paused only the timers that existed at that moment | The global pause lasts until `resumeAllSuperTimers()`. Timers created, started, or restarted during it start paused. |
 | `SuperInterval` ran on the browser's `setInterval`, so its timing after a late tick differed between browsers | It keeps its own schedule, the same everywhere (see [How `SuperInterval` keeps time](#how-superinterval-keeps-time)). |
 
-New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), `createStopped()` and `.start()`, `.getPausedBy()`, [timer groups](#timer-groups) and [pausables](#pausables) (`SuperTimerGroup`, `addSuperPausable()`, `removeSuperPausable()`), and extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`). 1.0 silently ignored extra arguments.
+New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), `createStopped()` and `.start()`, `.getPausedBy()`, [timer groups](#timer-groups) and [pausables](#pausables) (`SuperTimerGroup`, `addSuperPausable()`, `removeSuperPausable()`), extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`), and [TypeScript types](#typescript-and-editor-hints). 1.0 silently ignored extra arguments.
 ## Developers
 You may use or fork this repository under the terms stated in [LICENSE](./LICENSE) (Community Source-Available License: free for individuals, schools/non-profits, and organizations with fewer than 10 people; larger organizations require a separate license).
 ## History

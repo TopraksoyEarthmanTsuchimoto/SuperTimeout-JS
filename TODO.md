@@ -114,12 +114,14 @@ A script tag on GitHub Pages is not a product.
   - Support ESM and a browser IIFE (script-tag) build so existing HTML demos still work.
   - Optional: CJS if you care about older Node bundlers.
 
-- [ ] **TypeScript types**
+- [x] **TypeScript types**
   - Either convert the source to TypeScript or add JSDoc + a committed `.d.ts`. Commercial consumers will not guess the API.
+  - Done (2026-12-21): a hand-written `supertimeout.d.ts` for the script-tag globals, for TypeScript 4.9 and newer (decision logged in `DESIGN_AND_DECISIONS.md`, “TypeScript types”). `test/types-check.ts` holds code that must compile and 41 mistakes that must not, including values whose type only might be a timer or a group. It passes on TypeScript 4.9.5 and 7.1.2, with and without the DOM library, and with `exactOptionalPropertyTypes`. Checked once by hand outside the repository: that `{ ignoreGlobalPause: undefined }` and `{ unlink: undefined }` are accepted without `exactOptionalPropertyTypes` and rejected with it, and that a JavaScript file with `// @ts-check` and a `/// <reference>` comment gets the types. Not checked: VS Code itself.
+  - Left for packaging: an `export` form of the types for `import` users, and a CI step that runs the type check.
 
 - [x] **Semantic versioning and `CHANGELOG.md`**
   - Current code is “version 1.0” in a comment. Start real semver. Breaking API changes (registry hidden, `unpause` renamed, getter for remaining time) belong in a documented major.
-  - Done: `CHANGELOG.md` targets 2.0.0 (decision logged 2026-12-20). The `supertimeout.js` header comment and its `VERSION` constant both say `2.0.0-dev` until release; change both to `2.0.0` when releasing.
+  - Done: `CHANGELOG.md` targets 2.0.0 (decision logged 2026-12-20). The `supertimeout.js` header comment, its `VERSION` constant, and the first line of `supertimeout.d.ts` say `2.0.0-dev` until release; change all three to `2.0.0` when releasing.
 
 - [ ] **CDN / install story**
   - Replace the README's moving `@main` CDN URL with a version-pinned URL for each stable release (jsDelivr npm or a Git tag).
@@ -207,7 +209,7 @@ Without this section, the bug fixes will regress.
 1. State enum + clamp remaining time + `finally` cleanup (fixes 1–6 in section 1). *(done)*
 2. Tests for those paths so they cannot regress. *(done)*
 3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter. *(done)*
-4. Package, license, types, changelog, local demos. *(license, changelog, local demos done; package and types open)*
+4. Package, license, types, changelog, local demos. *(license, changelog, local demos, types done; package open)*
 5. README + CI. *(CI done; README product page open)*
 6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done; groups and pausables built on 2026-12-21; freeze helper, the optional DOM add-on, waits for packaging)*
 

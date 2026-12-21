@@ -424,6 +424,35 @@ Record each accepted choice here so later work does not re-litigate it.
   - The README must say that completed and cleared timers keep their links even with `{ unlink: true }`.
   - Implemented on 2026-12-21 for 2.0.0-dev, with 7 new tests (82 in all, passing on Node 22.24, 24.24, and 26.15). It clears through the library's internal path, so replacing a timer's public `clear()` does not change it, as with pause-all. `resume()` and `clearTimers()` share one options check; `resume()`'s existing messages are unchanged, apart from the added hints.
 
+### 2026-12-21 — TypeScript types: a hand-written `supertimeout.d.ts`, strict, for TypeScript 4.9 and newer
+
+- **Choice:**
+  - **Hand-written `supertimeout.d.ts`** next to `supertimeout.js`, describing the script-tag globals (no `import` / `export`). The source stays JavaScript, with no build step and no type comments added to it. An `export` form for `import` users comes with packaging.
+  - **Strict types**, so mistakes show while typing:
+    - Extra constructor arguments are checked against the callback's parameters, and `this` in the callback is the timer.
+    - `status` is the union of its five values.
+    - Options are typed objects, so misspelled keys are errors.
+    - `getPausedBy()` returns a read-only snapshot whose `groups` may hold `null`.
+    - `group.add()` rejects groups. `addSuperPausable()` and `removeSuperPausable()` reject timers (subclasses included) and groups. A value whose type only might be one of those (a union) is rejected too, and `any` passes. Each rejection's error message says why.
+  - **Named types:** `SuperTimer` (either timer, a type only with no runtime global), `SuperTimerStatus`, `SuperPausable`, `SuperTimerPausedBy`, `SuperTimerResumeOptions`, `SuperTimerGroupClearOptions`.
+  - **The runtime stays strict.** `{ ignoreGlobalPause: undefined }` still throws, although TypeScript accepts it unless a project turns on `exactOptionalPropertyTypes`. The README says so.
+  - **Oldest TypeScript: 4.9**, checked on 4.9 and on the current release.
+  - **`test/types-check.ts`** holds code that must compile and `@ts-expect-error` lines for mistakes that must not. It runs with the TypeScript compiler through `npx`, which downloads it into npm's cache, not into the repository.
+- **Alternatives considered:**
+  - Converting the source to TypeScript, with a build step.
+  - JSDoc comments in `supertimeout.js` with a generated `.d.ts`: more comments in the shipped file, looser types, and it still needs the compiler.
+  - Looser types that accept anything with `pause()` and `resume()`, including groups and timers.
+  - Loosening the runtime to accept an `undefined` option.
+  - A CI step now, deferred to packaging, when TypeScript can be a proper development dependency.
+- **Compatibility impact:** None for the shipped library: browsers and Node never load the `.d.ts`. Toolchain only: checking the types needs Node and npm (`npx`). TypeScript users need 4.9 or newer.
+- **Why:** The user prefers a feature-rich API, and commercial users should not have to guess its shape. Hand-written types can be stricter than generated ones, with no build step before packaging is approved, and they are easy to replace if packaging adds one.
+- **Consequence:**
+  - Every API change must update `supertimeout.d.ts` and `test/types-check.ts` (rule added to `AGENTS.md`). The first line of `supertimeout.d.ts` names the version, like the `VERSION` constant.
+  - Implemented on 2026-12-21 for 2.0.0-dev. The check (41 mistakes that must not compile) passes on TypeScript 4.9.5 and 7.1.2, with and without the DOM library, and with `exactOptionalPropertyTypes`. The `undefined` option case and a JavaScript file using the types were checked once by hand outside the repository.
+  - Two side effects of the implementation, open to change:
+    - The classes are typed as class declarations, which gives each its own identity: a timeout is not accepted as an interval, and `instanceof` narrows correctly. TypeScript does not list class declarations on `globalThis`, so `globalThis.SuperTimeout` and `window.SuperTimeout` are not typed, although the script assigns them there. The functions are typed on `globalThis`.
+    - Plain `node --test` also runs `.ts` files in `test/` (seen on Node 22.24, 24.24, and 26.15). The checks sit in a function that is never called, so that run passes and counts the file as one more test (83). The CI command (`"test/**/*.test.js"`) does not pick it up.
+
 ---
 
 ## Template for later entries
