@@ -4,6 +4,15 @@ Text removed from `supertimeout.js` during refactors is archived here so design 
 
 ---
 
+## 2026-12-21 — `SuperInterval` keeps its own schedule
+
+Replaced in `supertimeout.js` when `SuperInterval` stopped using the native `setInterval` and moved to its own drift-corrected chain of `setTimeout`s (see `DESIGN_AND_DECISIONS.md`, 2026-12-21). The hook `kBeginPeriodAfterCatchup` and the helper `kGetDelay` were removed; the catch-up tick after `resume()` now goes through the same `[kBeginTick]()` as every other tick.
+
+- On `[kBeginTick](token, tickStartTime)`: `// Runs before the callback, so the callback already sees the new period (native setInterval also times the next tick from when this one starts).`
+- On `[kBeginPeriodAfterCatchup](token)`: `// Runs before the catch-up callback and starts the regular native interval from this moment.`
+
+---
+
 ## 2026-12-21 — Interval period starts before the tick's callback runs
 
 Replaced in `supertimeout.js` when `SuperInterval` moved the start of each period (regular ticks and the catch-up tick) to before the callback instead of a `finally` after it (see `INTERVAL_TICK_FIX_PROPOSAL.md`). The hooks `kOnTickFinally` / `kOnCatchupFinally` were renamed `kBeginTick` / `kBeginPeriodAfterCatchup`.

@@ -6,6 +6,8 @@
 
 The optional rename was done (`kBeginTick`, `kBeginPeriodAfterCatchup`). The replaced comment is archived in `TRIMMED.md`. The text below is the proposal as written.
 
+**Superseded mechanism (2026-12-21):** later that day `SuperInterval` stopped using the native `setInterval` and moved to its own drift-corrected schedule, so the native-interval code below no longer exists and `kBeginPeriodAfterCatchup` was removed. The behavior this fix introduced is kept: the period starts before the callback runs. See `DESIGN_AND_DECISIONS.md`, “`SuperInterval` keeps its own schedule, with drift correction and a `min(50 ms, delay / 2)` tolerance”.
+
 ---
 
 ## The bug

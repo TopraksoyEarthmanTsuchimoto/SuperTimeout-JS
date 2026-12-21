@@ -339,6 +339,41 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** `has()` and `size` agree, matching `Set`. `remove()` still gives owners a way to cut a remembered link. The names follow the existing global pattern and avoid clashes.
 - **Consequence:** The groups design questions in `TIMER_GROUPS_DESIGN_DISCUSSION.md` are all settled. Implementation needs its own go-ahead.
 
+### 2026-12-21 — `SuperInterval` keeps its own schedule, with drift correction and a `min(50 ms, delay / 2)` tolerance
+
+- **Choice:**
+  - `SuperInterval` stops using the native `setInterval`. It schedules every tick with its own `setTimeout`, so `remainingTime` and pause / resume describe when the library's next tick will actually run, the same way in every engine.
+  - **Due times.** Every tick has a due time: the previous tick's due time plus `delay`. The first tick, and the catch-up tick after `resume()`, are due `remainingTime` after the start or resume.
+  - **Drift correction.** When a tick runs, its lateness is the time since it was due.
+    - Late by **no more than the tolerance**: timer noise. The schedule stays, so the next tick is due `delay` after this tick's due time, which is `delay − lateness` after it ran.
+    - Late by **more than the tolerance**: a real late tick. The schedule restarts from when the tick ran, so the next tick is due a full `delay` later and later ticks move back.
+  - **Tolerance: `min(50 ms, delay / 2)`.** 50 ms is the browsers' long-task threshold: a tick held up by less than a long task is caught up, and a tick held up by a long task or more pushes later ticks back. The `delay / 2` cap keeps ticks at least half a period apart at short delays, so catching up never fires ticks back to back.
+  - **When the next tick is set.** The next tick's `setTimeout` is set when a tick begins, before its callback runs. This keeps the 2026-12-21 fix for pausing inside a tick and the logged rule that a throwing callback stops only that tick.
+  - **`remainingTime`** is the next due time minus now. Inside a tick that ran late but within the tolerance, it reads `delay − lateness`, not `delay`, and a pause there saves that value.
+  - The tolerance is an internal constant in 2.0.0, documented in the README but not configurable. A setting could be added later without a break; a constructor option cannot, because extra constructor arguments go to the callback.
+- **Alternatives considered:**
+  - **Keep the native `setInterval`** and document that Chrome and Edge keep their original schedule after a late tick while Node and Firefox restart from it.
+  - **Plain chained `setTimeout`s** (a tolerance of 0). Measured in headless Chrome 159 and Edge 159 on Windows 11, each tick ran about 12–16 ms late. A 100 ms interval ran 7–7.5 s behind per minute (524–530 ticks instead of 600). A 1000 ms interval fell about 45 s behind per hour. In a hidden tab it got 21–24 ticks per 30 s instead of 29–30. In Firefox 162 and Node 26, chained timing equalled their native `setInterval`.
+  - **Tolerance `min(32 ms, delay / 2)`.** On a busy test page, with 40 ms of work every 120 ms, 0–4% of Chrome and Edge ticks and 2.5–10% of Firefox ticks landed more than 32 ms late, against 0–0.3% and 0% beyond 50 ms. That would bring back an estimated 1–2% drift in browsers and about 8% in Node on Windows.
+  - Tolerances of 16–24 ms, too close to Windows' ~16 ms timer granularity. A fixed tolerance alone, which bunches ticks at short delays. A fraction of the delay alone, which catches up long holdups at long delays. Catching up any lateness, which is Chrome's native grid.
+- **Compatibility impact:** None within the floor (`setTimeout` / `clearTimeout` only). Behavior changes for callers:
+  - In Chrome and Edge, a tick more than the tolerance late now pushes later ticks back instead of being caught up.
+  - In Node and Firefox, the small steady drift of their own `setInterval` goes away. With drift correction, every engine measured kept the full rate (599–600 ticks per minute at 100 ms), even Node on Windows, whose native `setInterval` gave 543.
+  - `remainingTime` inside a caught-up tick reads below `delay`.
+- **Why:**
+  - `remainingTime` and pause / resume must describe the library's real next tick, the same in every supported engine.
+  - Plain chained timeouts would have made Chrome and Edge drift badly on Windows, one of the floors.
+  - Drift correction removed that drift in every engine measured. It kept a hidden tab's tick rate equal to native, and it still lets a real late tick push later ticks back, as in Node and Firefox.
+  - On a quiet or lightly busy page, ticks landed at most about 17–20 ms late (Chrome, Edge and Node on Windows; Firefox about 6 ms). 50 ms leaves room for slower machines.
+- **Consequence:**
+  - Implemented on 2026-12-21 for 2.0.0-dev, before release, so no further major version is needed.
+  - The README explains the rule, and that code needing true wall-clock time should compute it from elapsed time.
+  - Six new tests simulate lateness with Node's fake timers: caught up at 49 ms, restarted at 51 ms, the `delay / 2` cap, no build-up of small lateness, a slow callback and a very late tick, and the catch-up tick after `resume()`.
+  - Node's fake timers run every timer due within one `tick()` at that tick's end time, so a long `tick()` now looks like one late tick. One existing test changed to step one period at a time.
+  - A timeout that runs again after its callback threw (as Node's fake timers do) is ignored: only the interval's latest timeout may tick.
+  - Rerun in headless Chrome 159, Edge 159 and Firefox 162, in a page, a Web Worker and a hidden tab. The results are in `BUG_HUNT_FINDINGS.md`, which marks the late-tick case resolved.
+  - Measured only on Windows 11 with headless browsers and Node 26; not on the floor browser versions, Windows 7 or Android.
+
 
 ---
 

@@ -51,6 +51,20 @@ function withWallClockOffset(ctx, offsetMs, fn) {
   }
 }
 
+// Node's mock timers run every timer due within one tick() at the tick's end time, so one long
+// tick() looks to SuperInterval like a single late tick. Advance one period at a time instead.
+function tickPeriods(t, periodMs, count) {
+  for (let i = 0; i < count; i += 1) {
+    t.mock.timers.tick(periodMs);
+  }
+}
+
+// Makes the next due timer run `lateMs` late: the clock jumps past its due time, then it runs.
+function runLate(t, untilDueMs, lateMs) {
+  t.mock.timers.setTime(Date.now() + untilDueMs + lateMs);
+  t.mock.timers.tick(0);
+}
+
 function loadTwice(t, secondSource) {
   const ctx = loadLibrary(t);
   const warnings = [];
@@ -902,7 +916,7 @@ test("SuperInterval.createStopped ticks only after start()", (t) => {
   assert.equal(ticks, 0);
   t.mock.timers.tick(1);
   assert.equal(ticks, 1);
-  t.mock.timers.tick(200);
+  tickPeriods(t, 100, 2);
   assert.equal(ticks, 3);
   iv.clear();
 });
@@ -1427,5 +1441,138 @@ test("a slow catch-up callback does not shift the ticks after it", (t) => {
   assert.equal(ticks, 2); // 100 ms after the catch-up tick began, not after its callback returned
   t.mock.timers.tick(100);
   assert.equal(ticks, 3);
+  iv.clear();
+});
+
+test("an interval tick up to 50 ms late is caught up, so the schedule stays put", (t) => {
+  const ctx = loadLibrary(t);
+  const tickTimes = [];
+  let inside;
+  const iv = new ctx.SuperInterval(function () {
+    tickTimes.push(Date.now());
+    if (tickTimes.length === 1) {
+      inside = this.remainingTime;
+    }
+  }, 100);
+
+  runLate(t, 100, 49);
+  assert.deepEqual(tickTimes, [149]);
+  assert.equal(inside, 51); // the next tick is still due at 200
+  t.mock.timers.tick(50);
+  assert.deepEqual(tickTimes, [149]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(tickTimes, [149, 200]);
+  t.mock.timers.tick(100);
+  assert.deepEqual(tickTimes, [149, 200, 300]);
+  iv.clear();
+});
+
+test("an interval tick more than 50 ms late restarts the schedule from when it ran", (t) => {
+  const ctx = loadLibrary(t);
+  const tickTimes = [];
+  let inside;
+  const iv = new ctx.SuperInterval(function () {
+    tickTimes.push(Date.now());
+    if (tickTimes.length === 1) {
+      inside = this.remainingTime;
+    }
+  }, 100);
+
+  runLate(t, 100, 51);
+  assert.deepEqual(tickTimes, [151]);
+  assert.equal(inside, 100); // later ticks move back by the lateness
+  t.mock.timers.tick(99);
+  assert.deepEqual(tickTimes, [151]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(tickTimes, [151, 251]);
+  t.mock.timers.tick(100);
+  assert.deepEqual(tickTimes, [151, 251, 351]);
+  iv.clear();
+});
+
+test("at short delays the late-tick tolerance is half the delay", (t) => {
+  const ctx = loadLibrary(t);
+  const tickTimes = [];
+  const iv = new ctx.SuperInterval(() => tickTimes.push(Date.now()), 40); // tolerance 20 ms
+
+  runLate(t, 40, 20); // caught up: the next tick stays due at 80
+  t.mock.timers.tick(20);
+  assert.deepEqual(tickTimes, [60, 80]);
+
+  runLate(t, 40, 21); // restarts: the next tick is a full 40 ms after 141
+  t.mock.timers.tick(39);
+  assert.deepEqual(tickTimes, [60, 80, 141]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(tickTimes, [60, 80, 141, 181]);
+  iv.clear();
+});
+
+test("small lateness on every tick does not add up", (t) => {
+  const ctx = loadLibrary(t);
+  const tickTimes = [];
+  const iv = new ctx.SuperInterval(() => tickTimes.push(Date.now()), 100);
+
+  runLate(t, 100, 15);
+  for (let i = 0; i < 9; i += 1) {
+    runLate(t, 85, 15); // each tick is 15 ms late against the original schedule
+  }
+  assert.deepEqual(tickTimes, [115, 215, 315, 415, 515, 615, 715, 815, 915, 1015]);
+  iv.clear();
+});
+
+test("a slow interval callback pushes later ticks back, and a very late tick fires only once", (t) => {
+  const ctx = loadLibrary(t);
+  const tickTimes = [];
+  const iv = new ctx.SuperInterval(() => {
+    tickTimes.push(Date.now());
+    if (tickTimes.length === 1) {
+      t.mock.timers.setTime(Date.now() + 250); // the callback "runs" for 250 ms
+    }
+  }, 100);
+
+  t.mock.timers.tick(100); // tick 1 at 100; its callback returns at 350, after tick 2 was due
+  t.mock.timers.tick(0);
+  assert.deepEqual(tickTimes, [100, 350]); // tick 2 runs 150 ms late, once
+  t.mock.timers.tick(99);
+  assert.deepEqual(tickTimes, [100, 350]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(tickTimes, [100, 350, 450]);
+
+  runLate(t, 100, 10000); // e.g. the computer slept
+  assert.equal(tickTimes.length, 4);
+  t.mock.timers.tick(99);
+  assert.equal(tickTimes.length, 4); // no burst of missed ticks
+  t.mock.timers.tick(1);
+  assert.equal(tickTimes.length, 5);
+  iv.clear();
+});
+
+test("the catch-up tick after resume() follows the same late-tick rule, and pause() inside it saves the real time left", (t) => {
+  const ctx = loadLibrary(t);
+  const tickTimes = [];
+  let inside;
+  const iv = new ctx.SuperInterval(function () {
+    tickTimes.push(Date.now());
+    if (tickTimes.length === 1) {
+      inside = this.remainingTime;
+      this.pause();
+    }
+  }, 100);
+
+  t.mock.timers.tick(40);
+  iv.pause();
+  iv.resume(); // the catch-up tick is due at 100
+  runLate(t, 60, 30); // and runs at 130
+  assert.deepEqual(tickTimes, [130]);
+  assert.equal(inside, 70);
+  assert.equal(iv.status, "paused");
+  assert.equal(iv.remainingTime, 70);
+
+  t.mock.timers.tick(500); // resume at 630: the next tick is 70 ms later
+  iv.resume();
+  t.mock.timers.tick(69);
+  assert.deepEqual(tickTimes, [130]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(tickTimes, [130, 700]);
   iv.clear();
 });

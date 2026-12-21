@@ -113,6 +113,17 @@ These read-only properties are also available on both timer types:
 
 The delay must be a number greater than `0` and no larger than `2147483647` (about 24.8 days). Any other value throws an error.
 
+### How `SuperInterval` keeps time
+`SuperInterval` keeps its own schedule instead of using `setInterval`, so it behaves the same in every browser and in Node. Each tick is due one `delay` after the previous tick was due:
+* A tick that runs a little late, by no more than 50 ms (or half the delay, if that is smaller), counts as normal timer imprecision. The next tick comes that much sooner, so the interval keeps its rate.
+* A tick that runs later than that, for example after a slow callback or while the page is busy, restarts the schedule. The next tick comes a full `delay` after it, and later ticks move back. Missed ticks are never fired in a burst.
+
+`remainingTime` always tells when the next tick is due, so inside a tick that ran 10 ms late it reads `delay - 10`, and pausing there keeps that time.
+
+Browsers can still hold timers back, for example in background tabs or while the device sleeps. For a clock or a countdown that must show the real time that has passed, work it out from `performance.now()` or `Date.now()` on each tick instead of counting ticks.
+
+If you test your code with Node's fake timers (`mock.timers` in `node:test`), advance the clock one period at a time. Those fake timers run everything due within one `tick()` at that tick's end time, so to `SuperInterval` a single `tick(1000)` looks like one very late tick. With a 100 ms interval it gives 1 callback, where the native `setInterval` gives 10.
+
 See the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/supertimeout.js).
 ## Warning
 One difference to remember when clearing timers:
@@ -158,6 +169,7 @@ Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and
 | `unpauseAllSuperTimers()` also resumed timers you had paused one by one | It ends only the global pause. A timer you paused with `.pause()` stays paused until its own `.resume()`. |
 | A timer's `.resume()` ran it even during `pauseAllSuperTimers()` | It releases only the timer's own pause. Use `.resume({ ignoreGlobalPause: true })` to run it through a global pause. |
 | `pauseAllSuperTimers()` paused only the timers that existed at that moment | The global pause lasts until `resumeAllSuperTimers()`. Timers created, started, or restarted during it start paused. |
+| `SuperInterval` ran on the browser's `setInterval`, so its timing after a late tick differed between browsers | It keeps its own schedule, the same everywhere (see [How `SuperInterval` keeps time](#how-superinterval-keeps-time)). |
 
 New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), `createStopped()` and `.start()`, `.getPausedBy()`, and extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`). 1.0 silently ignored extra arguments.
 ## Developers

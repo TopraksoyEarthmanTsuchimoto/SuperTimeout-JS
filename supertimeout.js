@@ -26,6 +26,8 @@
   }
 
   const MAX_DELAY_MS = 2147483647; // 32-bit signed int limit used by native setTimeout/setInterval
+  // An interval tick this late or less is caught up; capped at delay / 2 per timer.
+  const LATE_TICK_TOLERANCE_MS = 50;
   const activeTimers = new Set();
 
   // The global pause lasts from pauseAllSuperTimers() until resumeAllSuperTimers().
@@ -66,8 +68,6 @@
   const kInvokeCallback = Symbol("invokeCallback");
   const kIsActiveToken = Symbol("isActiveToken");
   const kBeginTick = Symbol("beginTick");
-  const kBeginPeriodAfterCatchup = Symbol("beginPeriodAfterCatchup");
-  const kGetDelay = Symbol("getDelay");
   const kAutoStart = Symbol("autoStart");
   const kSync = Symbol("sync");
   const kHeldByGlobal = Symbol("heldByGlobal");
@@ -155,7 +155,7 @@
         this.#status = "paused";
         return;
       }
-      this[kSchedule](false, this.#token, this.#remainingTime);
+      this[kSchedule](this.#token, this.#remainingTime);
     }
 
     [kHeldByGlobal]() {
@@ -174,7 +174,7 @@
         this.#token += 1;
         this.#status = "running";
         this.#startTime = now();
-        this[kSchedule](true, this.#token, this.#remainingTime);
+        this[kSchedule](this.#token, this.#remainingTime);
       }
     }
 
@@ -183,10 +183,6 @@
         this[kStart]();
         this.#autoStarted = true;
       }
-    }
-
-    [kGetDelay]() {
-      return this.#delay;
     }
 
     [kIsActiveToken](token) {
@@ -205,23 +201,15 @@
       this.#callback.apply(this, this.#args);
     }
 
-    // Runs before the callback, so the callback already sees the new period (native setInterval
-    // also times the next tick from when this one starts).
-    [kBeginTick](token, tickStartTime) {
-      if (this.#status === "running" && this.#token === token) {
-        this.#startTime = tickStartTime;
-        this.#remainingTime = this.#delay;
-      }
-    }
-
-    // Runs before the catch-up callback and starts the regular native interval from this moment.
-    [kBeginPeriodAfterCatchup](token) {
-      if (this.#status === "running" && this.#token === token) {
-        this.#token += 1;
-        this.#remainingTime = this.#delay;
-        this.#startTime = now();
-        this[kSchedule](false, this.#token, this.#delay);
-      }
+    // Starts the next interval period before the callback runs and returns the wait until its tick.
+    // The next tick is due one delay after this one was due; a tick later than the tolerance
+    // restarts the schedule from when it ran.
+    [kBeginTick](tickTime) {
+      const lateness = tickTime - (this.#startTime + this.#remainingTime);
+      const tolerance = Math.min(LATE_TICK_TOLERANCE_MS, this.#delay / 2);
+      this.#startTime = tickTime;
+      this.#remainingTime = lateness > tolerance ? this.#delay : Math.min(MAX_DELAY_MS, this.#delay - lateness);
+      return this.#remainingTime;
     }
 
     start() {
@@ -340,7 +328,7 @@
       }
     }
 
-    [kSchedule](_isResume, token, waitMs) {
+    [kSchedule](token, waitMs) {
       this.#timeoutID = setTimeout(() => {
         if (!this[kIsActiveToken](token)) {
           return;
@@ -358,7 +346,6 @@
     }
 
     #timeoutID = null;
-    #intervalID = null;
 
     constructor(callback, delay, ...args) {
       super(callback, delay, args);
@@ -370,32 +357,20 @@
         clearTimeout(this.#timeoutID);
         this.#timeoutID = null;
       }
-      if (this.#intervalID !== null) {
-        clearInterval(this.#intervalID);
-        this.#intervalID = null;
-      }
     }
 
-    [kSchedule](isResume, token, waitMs) {
-      if (isResume) {
-        this.#timeoutID = setTimeout(() => {
-          if (!this[kIsActiveToken](token)) {
-            return;
-          }
-          this.#timeoutID = null;
-          this[kBeginPeriodAfterCatchup](token);
-          this[kInvokeCallback]();
-        }, waitMs);
-        return;
-      }
-
-      this.#intervalID = setInterval(() => {
-        if (!this[kIsActiveToken](token)) {
+    // Each tick sets the next one before its callback runs, so a throwing callback stops only that
+    // tick, and pause(), clear(), or restart() inside the callback cancel the next one.
+    [kSchedule](token, waitMs) {
+      const id = setTimeout(() => {
+        // Only the latest timeout may tick, even if an older one runs again.
+        if (this.#timeoutID !== id || !this[kIsActiveToken](token)) {
           return;
         }
-        this[kBeginTick](token, now());
+        this[kSchedule](token, this[kBeginTick](now()));
         this[kInvokeCallback]();
-      }, this[kGetDelay]());
+      }, waitMs);
+      this.#timeoutID = id;
     }
   }
 
