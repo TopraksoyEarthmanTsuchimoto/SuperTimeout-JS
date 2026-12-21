@@ -498,7 +498,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:**
   - The README's support section must be updated when the floor, the newest feature used, or the tested versions change.
   - The install section stays provisional until 2.0.0 is released (pinned CDN link) and packaging lands (`import` / `require`).
-  - The Node 15 note for `AggregateError` was added while writing, as a correction to the “Node 12” figure in `TODO.md`'s compatibility check, which covered syntax only.
+  - The Node 15 note for `AggregateError` and the list of the newest features with their first versions were added while writing, and confirmed in chat afterwards (2026-12-21). The Node 15 note corrects the “Node 12” figure in `TODO.md`'s compatibility check, which covered syntax only. The versions were checked against MDN's browser-compat-data.
 
 ---
 
