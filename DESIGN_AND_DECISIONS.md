@@ -231,7 +231,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** The project should be feature-rich, but the core must stay DOM-free and run in Node. Apps such as speakworldlanguages.app, where the library started, need to pause media and CSS animations along with timers.
 - **Consequence:**
   - The groups design must cover pausables as well as timers.
-  - The add-on waits for the packaging decision on shipping more than one file.
+  - The add-on waits for the packaging decision on shipping more than one file. *(Order reversed on 2026-12-21: the add-on comes before packaging. See “The add-on comes before packaging; it scans what it can find, wraps what it is handed, and never replaces browser built-ins”.)*
 
 ### 2026-12-20 — Pause model: independent holds, with an explicit global-pause exception
 
@@ -499,6 +499,140 @@ Record each accepted choice here so later work does not re-litigate it.
   - The README's support section must be updated when the floor, the newest feature used, or the tested versions change.
   - The install section stays provisional until 2.0.0 is released (pinned CDN link) and packaging lands (`import` / `require`).
   - The Node 15 note for `AggregateError` and the list of the newest features with their first versions were added while writing, and confirmed in chat afterwards (2026-12-21). The Node 15 note corrects the “Node 12” figure in `TODO.md`'s compatibility check, which covered syntax only. The versions were checked against MDN's browser-compat-data.
+
+### 2026-12-21 — The add-on comes before packaging; it scans what it can find, wraps what it is handed, and never replaces browser built-ins
+
+- **Choice:**
+  - **Order:** the optional browser add-on is built first, and the npm package comes after it. This reverses the order in “Pause only our own timers; freezing more comes through DOM-free pausables, then an optional add-on”.
+  - **Never aggressive.** The add-on never replaces or patches browser built-ins (`requestAnimationFrame`, `HTMLMediaElement.prototype.play`, the `AudioContext` constructor, and so on). The aim is the most graceful behavior: feature-rich without entering the risk zone.
+  - **The page scan and the adapters are pausables** that the caller adds with `addSuperPausable()` or `group.add()`. They never hook into the core by themselves and do not need the core loaded. (Whether the frame loop follows the global pause by itself, as `SuperInterval` does, is one of the frame-loop questions.)
+  - **Things it finds by itself (scanning):** media elements in the page (`querySelectorAll('audio, video')`), everything `document.getAnimations()` returns (CSS animations, CSS transitions, `element.animate()`), and the outermost inline `<svg>` elements, through `pauseAnimations()`. The test for this category: can every existing member be found without the caller passing it in?
+  - **Things it can pause only when handed them:** ready-made adapters for standard browser types: any media element, in the page or not (for example `new Audio()`), and any `AudioContext`.
+  - **A pausable frame loop** (a `requestAnimationFrame` loop that leaves paused time out of its frame timing) is part of this add-on, because handling games is a primary goal. Its own details are still open.
+  - **Not in this add-on:**
+    - `speechSynthesis`: the add-on will not try to pause it, and its source says so in a brief comment.
+    - Auto-pause when the tab is hidden: left for later, if ever. If it is built, it will be yet another separate add-on.
+    - Adapters for specific libraries (Howler, GSAP, Lottie): maybe later, each as its own separate add-on. Until then, README recipes.
+    - Out of reach for any add-on: players in iframes from another site, super timers inside Web Workers, plain `setTimeout` / `setInterval`, animated GIF / WebP / APNG images, `SpeechRecognition`, and network requests.
+- **Alternatives considered:**
+  - Replacing browser built-ins to catch media created in JavaScript, every `AudioContext`, and every frame loop: rejected as aggressive. It changes behavior for every script on the page, only sees what is created after it loads, can clash with other libraries, and is hard to undo.
+  - Documentation only for handed-in items (README recipes): every user would rewrite the tricky parts.
+  - Leaving the frame loop for later: rejected because games are a primary goal. Adding it later would have been additive; shipping and then changing it would be a break, a cost the user accepted.
+  - Only elements the caller passes in (the earlier `TODO.md` wording): replaced by scanning for what can be found.
+- **Compatibility impact:** To be checked per feature before implementation (see “Add-on testing” below). `element.getAnimations()` is Chrome 84+ / Firefox 75+, within the floor; the add-on runs only on a page's main thread, because media, animations and `AudioContext` do not exist in Web Workers.
+- **Why:** The user wants the add-on to become a useful pausing tool for games and apps, while staying graceful and never fighting the app. Scanning covers what browsers let us find; adapters cover the rest without touching built-ins.
+- **Consequence:**
+  - The add-on is a new shipped file; creating it still needs the owner's yes when it is built (its name is in “Add-on names” below).
+  - `TODO.md`'s “only for elements the caller passes in” is superseded by this entry.
+
+### 2026-12-21 — Add-on: resume only what it paused, and let go of anything touched
+
+- **Choice:**
+  - **Principle:** the add-on resumes only what it paused itself, and only while the item still looks as the add-on left it, with no visible sign of an outside change. If the app, the user, or the browser changes something during a hold, the add-on lets go of it and neither fights nor undoes the change. It cannot detect every change; the README states that limit.
+  - **Media:** pause only if playing (`!el.paused`). During a hold, let go on `play` (only if the element is actually playing at that moment, so a late event is ignored), `emptied`, or `loadstart`. Resume only if still paused and not touched. A scanned element no longer in the page is skipped.
+  - **Animations:** pause only those whose `playState` is `"running"`. Let go on `finish` or `cancel`. Resume only those still `"paused"` (calling `play()` on a finished or cancelled animation restarts it). Seeking or speed changes during a hold are not detected, and the README says so.
+  - **SVG:** outermost `<svg>` only; pause only if `animationsPaused()` is `false`; unpause only if still paused and still in the page. `setCurrentTime()` during a hold is not detected (documented).
+  - **`AudioContext`:** suspend only if `state` is `"running"`, so contexts the browser or app already suspended are left alone. The add-on expects and ignores the `statechange` events it causes; any other state change means let go. Never resume a `"closed"` context; unknown states (for example `"interrupted"`) mean let go.
+  - **One record per item, with its own hold count.** However many paths an item arrives by (the scan, one or more adapters), it has one record. The first hold that finds it playing pauses it and marks it as paused by the add-on; later holds join. It plays again only when the last hold lets go and only if still marked; any touch clears the mark for every holder. An item not playing at the first hold is never marked and never resumed.
+  - **Things started during a hold** (a new autoplay video, a new CSS animation) are left alone. The scan covers what existed when the pause began. This differs from core timers, which start paused under the global pause; the README says so, and the caller can hand a new item to an adapter, which a paused group pauses at once.
+- **Alternatives considered:**
+  - Watching for new items during a hold (`MutationObserver`, `animationstart`): heavier, fights the app, and partial anyway, because `element.animate()` and SVG have no such events.
+  - Resuming everything the add-on touched, whatever happened since.
+- **Compatibility impact:** None decided yet; the events and states used are part of the checks in “Add-on testing”.
+- **Why:** Graceful behavior means never undoing what the app or the user did. The hold count mirrors the core's independent holds, so a scan and a group can share one element safely. The rules were reviewed by a second AI model (Codex) and tightened from its points.
+- **Consequence:** To verify (see “Add-on testing”): whether removing a media element pauses it; nested `<svg>` and `pauseAnimations()`; the order of a quick `suspend()` then `resume()`.
+
+### 2026-12-21 — Add-on: when the browser refuses to resume
+
+- **Choice:**
+  - **Always catch**, including errors thrown at once: `play()`, `AudioContext.resume()`, `Animation.play()` and `Animation.pause()` are all guarded.
+  - **Never throw from the pausable's `resume()`.** The core rethrows pausable errors, which would make `resumeAllSuperTimers()` throw because of a browser policy, and the rejection arrives later anyway.
+  - **A counter per item:** every pause or resume of an item raises it, and a result from an older pause or resume is ignored.
+  - **`AbortError`:** one caused by the add-on's own newer hold is outdated and ignored; any other means the item was touched, and the add-on lets go silently.
+  - **A real refusal** (such as `NotAllowedError` or `NotSupportedError`): the item stays paused, the add-on lets go (so a later hold will not resume it), and calls the optional `onResumeRefused({ item, kind, error })` on the page scan or the adapter. `kind` is `"media"`, `"audio-context"` or `"animation"`.
+  - **The callback** is called inside `try` / `catch`; its errors are reported as normal uncaught errors from a separate task, not left in the promise chain. Its return value is ignored, like the return values of pausables in the core.
+  - **No callback, no output:** nothing is written to the console.
+  - **A pending resume is not a refusal** (an `AudioContext` not allowed to start without a user tap, buffering media). There is no timeout; the README documents it.
+  - **No automatic retry.** The README shows a “tap to continue” recipe for the callback.
+- **Alternatives considered:**
+  - Telling the app nothing; dispatching an event on the element (intrusive and hard to discover).
+  - A one-time `console.warn` when no callback is set.
+  - Retrying automatically on the next user tap: a page-wide listener that could start sound at a moment the app did not choose.
+  - A timeout that treats a slow resume as refused.
+- **Compatibility impact:** To be checked in “Add-on testing” (the `play()` promise, `AudioContext.resume()` without a user tap, and `reportError()` if chosen for reporting callback errors).
+- **Why:** A browser policy is not a bug in the app and must not crash it, while the app still needs a single place to react. Reviewed by Codex; the counter per item, guarding errors thrown at once, and the pending case came from that review.
+- **Consequence:** The Node tests cover outdated results settling after a later hold, errors thrown at once, and callback errors that must not become stray promise errors.
+
+### 2026-12-21 — Add-on: CSS animations are paused with the Animation API
+
+- **Choice:**
+  - The add-on pauses and resumes every scanned animation with `Animation.pause()` / `play()`. It never writes inline `animation-play-state` and never calls `cancel()`.
+  - When a hold starts, it notes the computed `animation-play-state` that applies to each CSS animation. When resuming, a change from `running` to `paused` means the app paused it with CSS: the add-on leaves it paused and lets go. Only a change counts, because an app may run an animation through the API while its CSS says `paused`.
+  - If the add-on cannot tell which value of the CSS list belongs to an animation (for example, two animations with the same name), it leaves the animation paused.
+  - The README explains the override below. Its `animation-play-state` advice stays for apps that do not use the add-on, with a note not to mix the two.
+- **Alternatives considered:**
+  - Setting inline `animation-play-state` on elements, and the API only for the rest: it writes into the app's inline styles (frameworks can overwrite them on re-render and restart the animation mid-hold), must restore earlier values and comma lists, loses to `!important` rules, and cannot reach `::before` / `::after`, so it needs the API there anyway.
+  - Undoing the override with `cancel()`: removes or restarts the animation's effect.
+- **Compatibility impact:** Measured on 2026-12-21 in headless Chrome 159, Edge 159 and Firefox 162, all three identical: `document.getAnimations()` includes `::before` animations; once `pause()` and `play()` have been called on a CSS animation, `animation-play-state` no longer pauses it; a CSS pause the app sets during the add-on's hold is lost if the add-on just calls `play()`; inline `animation-play-state` on an element does not pause its `::before` animation; `finish()` on a paused animation gives `"finished"` and fires `finish`. Whether Chrome 96 and Firefox 115 behave the same is still to be checked.
+- **Why:** One method covers CSS animations, pseudo-elements, transitions and `element.animate()`, and it never writes into the app's styles. The override is the cost; detecting a CSS pause by its change and documenting the override keep it graceful. Reviewed by Codex, which also chose this option.
+- **Consequence:** After the add-on has paused and resumed a CSS animation, the app controls that animation through the Animation API or the add-on, not `animation-play-state`.
+
+### 2026-12-22 — Add-on names: `supertimeout-extras.js`, one `SuperTimeoutExtras` global
+
+- **Choice:**
+  - **File:** `supertimeout-extras.js`; once packaged, the entry `supertimeout-js/extras`. The README says it is browser-only, and loading it anywhere else does not throw (it looks up browser features only when used).
+  - **One global namespace object, `SuperTimeoutExtras`**, with short names inside. Once packaged, the same names are named exports.
+  - **Page scan:** `SuperTimeoutExtras.AllMediaAndAnimationsPausable(options)`. “All” says it finds them by itself; “animations” covers CSS animations, CSS transitions, `element.animate()` and SVG animations.
+  - **Adapters:** `SuperTimeoutExtras.MediaPausable(element)` and `SuperTimeoutExtras.AudioContextPausable(context)`. They check their input by its shape, not only with `instanceof`, so elements and contexts from another window are accepted. A `SuperTimeoutExtras.AnimationPausable` can be added later without breaking anything.
+  - **Refusal callback option:** `onResumeRefused({ item, kind, error })`, one object so fields can be added later.
+  - **Frame loop:** `SuperTimeoutExtras.FrameLoop`, a working name to confirm with the frame loop's pausing question. “Pausable” marks wrappers around things that already exist; the loop is an active thing, like `SuperInterval`.
+  - The core's names are not changed.
+- **Alternatives considered:**
+  - File names: `supertimeout-browser.js` and `supertimeout-dom.js` (technical), `supertimeout-extension.js` (confusable with browser extensions), `supertimeout-expansion.js`, `supertimeout-plus.js`, `supertimeout-pro.js` (suggests a paid edition).
+  - Separate `Super…` globals like the core (`SuperFrameLoop`): “Super” alone is not recognizable as SuperTimeout-JS.
+  - Long-prefix globals (`SuperTimeoutFrameLoop`): read like variants of the `SuperTimeout` class, grow long, and add a global per feature.
+  - Abbreviations (`STFrameLoop`): cryptic.
+  - Page scan: `PagePausable` (suggests it pauses the whole page, which the README says the library does not), `DocumentPausable` (sounds like office paperwork), `PlaybackPausable` (sounds like media only), `ScenePausable` (“HTML scene” is not a common phrase, and game developers may expect canvas or WebGL to pause), `DomPausable`, `ScanPausable`.
+  - One adapter that detects the type of what it is handed: fewer names, but detection across windows needs care, and each type has its own rules to document.
+- **Compatibility impact:** None (names only).
+- **Why:** Script-tag use will stay important and recognition matters a lot, so the one global names the library. Inside it, names say plainly what they cover.
+- **Consequence:**
+  - The add-on gets its own `supertimeout-extras.d.ts` with DOM types; the core's types stay DOM-free. Once packaging is approved, the types cover both the namespace and the named exports.
+  - The add-on's load behavior when it is loaded twice is decided when it is built.
+
+### 2026-12-22 — Add-on testing: fakes in Node, current browsers, and the owner's Windows 7 PC and old Android phone
+
+- **Choice:**
+  - **Node tests with hand-written fakes** (media elements, `Animation`s, `AudioContext`s, `<svg>` elements, a fake `document`, a fake `requestAnimationFrame`), loaded like the core tests, with no jsdom and no npm packages, run in CI. New file `test/supertimeout-extras.test.js` (its yes is asked when building). They cover holds, marks, one record per item, the counter per item, every “touched” rule, `onResumeRefused` and its errors, overlapping holds, outdated results after a later hold, errors thrown at once, listener cleanup (listeners exist only during holds), nested `<svg>` handled once, repeated or overlapping registrations, animations replaced or removed during a hold, media reload signals, and a scanned element removed during a hold (not resumed) versus an adapter handed a detached element (still works).
+  - **Automated checks in current headless Chrome, Edge and Firefox** with real media (a tiny silent WAV made in the page), real CSS animations and transitions, SVG animations and a real `AudioContext`, for predictable behavior only. They also check that the fakes match real browsers.
+  - **A self-contained check page run by hand on the owner's devices:** a Windows 7 PC with the last Chrome, Edge and Firefox for Windows 7 (expected 109, 109 and 115 ESR; Firefox 115 is itself a floor version), and an old Android phone whose Chrome is stuck at its last version. The exact versions are read on the devices at test time. The page uses plain `<script>` tags (no `fetch()`, no ES modules), shows results as selectable text, and offers a copy button where the clipboard is allowed. It reaches Windows 7 as a USB copy opened as `file://`, and the phone through a small server on the development PC over the home network (GitHub Pages later, once a demo page is approved). The same visit covers the manual-only checks (autoplay refusal and tap to continue, a resume that stays pending, a real hidden tab, audio interruptions as observations) and also runs the core's check page.
+  - **Chromium 96** (standing in for Samsung Internet 17) only if no device reaches that level: a build tied to the M96 release, with its build number recorded, downloaded only after the owner agrees.
+  - **TypeScript:** `supertimeout-extras.d.ts`, with its public signatures checked on TypeScript 4.9 and the current release.
+  - **Feature versions** (MDN data) for `getAnimations({ subtree })`, `CSSAnimation`, the `finish` and `cancel` events, `AudioContext` `suspend()` / `resume()` / `statechange`, `animationsPaused()`, and `reportError()` if it is chosen. Frame-loop checks, including `requestAnimationFrame` in Web Workers, come with the frame-loop questions.
+- **Alternatives considered:**
+  - Following “Verify the floor from documented feature support” alone: the add-on depends on behavior (events, their order, the CSS override, refusals), which compatibility tables do not record.
+  - jsdom: an npm dependency, and it does not implement real media or animation behavior.
+  - Committing the browser check page and running browsers in CI now: fits better with packaging.
+- **Compatibility impact:** None for the shipped files; this is how they are checked. Android System WebView stays out of scope unless decided otherwise.
+- **Why:** Each layer gives different evidence: passing fakes do not prove browser behavior, and passing current browsers do not prove the floor. The owner's devices give real floor runs. Reviewed by Codex.
+- **Consequence:**
+  - `TODO.md` and the README say which layer each claim rests on.
+  - The core keeps the documented-support rule; the device runs add real evidence for it without replacing it.
+
+### 2026-12-22 — Releases: the core as 2.0.0, the add-on with the npm package as 2.1.0
+
+- **Choice:**
+  - The core ships as **2.0.0**: a Git tag `v2.0.0` and a version-pinned jsDelivr link, with no npm package. Before tagging, the core's check page runs on the owner's Windows 7 PC and Android phone.
+  - The add-on ships later as **2.1.0**, together with the first npm package, which carries the core and the add-on.
+  - Whether `FrameLoop` is labeled experimental in 2.1.0, or follows later, is decided with the frame-loop questions.
+  - Each release step (version change, tag, push) stays the owner's call.
+- **Alternatives considered:**
+  - Core and add-on together as 2.0.0: one launch and one device visit, but the finished core waits for the add-on and the frame loop.
+- **Compatibility impact:** None.
+- **Why:** The core is built and tested and should reach users sooner. Under semantic versioning, a purely additive feature is a minor release. If the add-on needs something new from the core, that is also additive in 2.1.0.
+- **Consequence:**
+  - Two device visits: the core's before 2.0.0, the add-on's before 2.1.0.
+  - The first npm version is 2.1.0.
 
 ---
 
