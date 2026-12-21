@@ -437,7 +437,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - **Named types:** `SuperTimer` (either timer, a type only with no runtime global), `SuperTimerStatus`, `SuperPausable`, `SuperTimerPausedBy`, `SuperTimerResumeOptions`, `SuperTimerGroupClearOptions`.
   - **The runtime stays strict.** `{ ignoreGlobalPause: undefined }` still throws, although TypeScript accepts it unless a project turns on `exactOptionalPropertyTypes`. The README says so.
   - **Oldest TypeScript: 4.9**, checked on 4.9 and on the current release.
-  - **`test/types-check.ts`** holds code that must compile and `@ts-expect-error` lines for mistakes that must not. It runs with the TypeScript compiler through `npx`, which downloads it into npm's cache, not into the repository.
+  - **`types/check.ts`** (first `test/types-check.ts`, moved the same day; see the next entry) holds code that must compile and `@ts-expect-error` lines for mistakes that must not. It runs with the TypeScript compiler through `npx`, which downloads it into npm's cache, not into the repository.
 - **Alternatives considered:**
   - Converting the source to TypeScript, with a build step.
   - JSDoc comments in `supertimeout.js` with a generated `.d.ts`: more comments in the shipped file, looser types, and it still needs the compiler.
@@ -447,11 +447,32 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** None for the shipped library: browsers and Node never load the `.d.ts`. Toolchain only: checking the types needs Node and npm (`npx`). TypeScript users need 4.9 or newer.
 - **Why:** The user prefers a feature-rich API, and commercial users should not have to guess its shape. Hand-written types can be stricter than generated ones, with no build step before packaging is approved, and they are easy to replace if packaging adds one.
 - **Consequence:**
-  - Every API change must update `supertimeout.d.ts` and `test/types-check.ts` (rule added to `AGENTS.md`). The first line of `supertimeout.d.ts` names the version, like the `VERSION` constant.
+  - Every API change must update `supertimeout.d.ts` and `types/check.ts` (rule added to `AGENTS.md`). The first line of `supertimeout.d.ts` names the version, like the `VERSION` constant.
   - Implemented on 2026-12-21 for 2.0.0-dev. The check (41 mistakes that must not compile) passes on TypeScript 4.9.5 and 7.1.2, with and without the DOM library, and with `exactOptionalPropertyTypes`. The `undefined` option case and a JavaScript file using the types were checked once by hand outside the repository.
-  - Two side effects of the implementation, open to change:
+  - Two side effects of the implementation, settled in the next entry:
     - The classes are typed as class declarations, which gives each its own identity: a timeout is not accepted as an interval, and `instanceof` narrows correctly. TypeScript does not list class declarations on `globalThis`, so `globalThis.SuperTimeout` and `window.SuperTimeout` are not typed, although the script assigns them there. The functions are typed on `globalThis`.
-    - Plain `node --test` also runs `.ts` files in `test/` (seen on Node 22.24, 24.24, and 26.15). The checks sit in a function that is never called, so that run passes and counts the file as one more test (83). The CI command (`"test/**/*.test.js"`) does not pick it up.
+    - Plain `node --test` also runs `.ts` files in `test/` (seen on Node 22.24, 24.24, and 26.15). The checks first sat in a function that is never called, so that run passed and counted the file as one more test (83). The CI command (`"test/**/*.test.js"`) does not pick it up.
+
+### 2026-12-21 — Types: keep class declarations; the type checks live in `types/check.ts`
+
+- **Choice:**
+  - **Keep the classes as class declarations** in `supertimeout.d.ts`. `globalThis.SuperTimeout` and `window.SuperTimeout` stay untyped (the README says to write `SuperTimeout` directly); the functions stay typed on `globalThis`.
+  - **Move the type checks from `test/types-check.ts` to `types/check.ts`**, outside the folder that plain `node --test` searches, and drop the never-called function around them. Plain `node --test` counts 82 tests again.
+- **Alternatives considered:**
+  - For the globals:
+    - Declaring the classes inside a type-level namespace (`SuperTimeoutJS`) and exposing them as `declare var` plus a type alias. Tested on TypeScript 4.9 and 7.1: all checks held, and `globalThis.SuperTimeout` and `window.SuperTimeout` were typed. But `SuperTimeoutJS` would compile while not existing at runtime, so using it throws a `ReferenceError`.
+    - Interfaces plus an invented optional property to tell timeouts from intervals (lib.dom's style). Not tested: it puts a property that does not exist on every timer, and identity is weaker.
+  - For the check file:
+    - Keeping it in `test/` behind the wrapper. That makes plain `node --test` print a passing line for a file it did not check.
+    - A `node:test` skip message, which would need Node's type definitions from npm.
+- **Compatibility impact:** None. Types and file locations only.
+- **Why:**
+  - A name that compiles and then crashes is the kind of mistake the types are meant to prevent. A cast for the uncommon `window.SuperTimeout` style is the smaller cost. That cost disappears for `import` users once packaging lands.
+  - Going from class declarations to the namespace form later breaks nobody, but going back would. Keeping class declarations now leaves both open.
+  - A test run that reports a type check it did not do is misleading. Plain `node --test` was checked to ignore `types/` and root-level `.ts` files on Node 22.24 and 26.15.
+- **Consequence:**
+  - Revisit the globals question with packaging, when the types get an `export` form, or if users ask for `window.SuperTimeout`. The namespace form is tested and ready.
+  - `types/` is also the natural home for the module form of the types later.
 
 ---
 

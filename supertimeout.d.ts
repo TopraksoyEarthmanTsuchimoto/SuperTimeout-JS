@@ -1,6 +1,6 @@
 // Type definitions for SuperTimeout-JS 2.0.0-dev
 // Describes the globals that supertimeout.js defines when it is loaded with a <script> tag.
-// Keep this file in step with supertimeout.js; test/types-check.ts checks it.
+// Keep this file in step with supertimeout.js; types/check.ts checks it.
 // license : Community Source-Available License (see LICENSE)
 
 /** The state of a SuperTimeout or SuperInterval. */
