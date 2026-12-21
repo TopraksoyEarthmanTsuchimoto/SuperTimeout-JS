@@ -95,9 +95,14 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
 - [ ] **What “app freeze” actually means**
   - README already says native timeouts, media, and CSS keep running. For commercial quality, either:
     - stay a timer helper and say so in one sentence at the top of the README, or
-    - offer an optional freeze helper that also pauses CSS `animationPlayState` / media **only for elements the caller passes in**.
+    - offer an optional freeze helper that also pauses CSS `animationPlayState` / media **only for elements the caller passes in**. *(Superseded on 2026-12-21: the add-on scans for what it can find and wraps what it is handed; it pauses CSS animations with the Animation API, not `animationPlayState`.)*
   - Do not imply SuperTimeout freezes the whole page.
   - Decided (2026-12-20, see `DESIGN_AND_DECISIONS.md`): stay a timer helper for now. The README now says near the top that only SuperTimeout's own timers pause. Freezing more comes later through DOM-free pausables built with timer groups (`TIMER_GROUPS_PLAN.md`), then an optional DOM add-on after packaging. Pausables were built on 2026-12-21, and the README shows how to wrap media or a game loop as one. Left unticked until the DOM add-on lands.
+  - Designed (2026-12-21 and 2026-12-22, logged in `DESIGN_AND_DECISIONS.md` from “The add-on comes before packaging…” through “Releases…”): the add-on now comes **before** packaging. It is `supertimeout-extras.js` with one global, `SuperTimeoutExtras`: `AllMediaAndAnimationsPausable` (scans media, animations and inline SVG), the adapters `MediaPausable` and `AudioContextPausable`, the `onResumeRefused` option, and a pausable frame loop (`FrameLoop`, working name). It never replaces browser built-ins and does not try to pause `speechSynthesis`. It ships as 2.1.0, together with the first npm package.
+  - Still to do, in order:
+    - The frame-loop questions: whether a new loop starts running or stopped; what its callback receives and what `this` is; whether it follows the global pause by itself or is added as a pausable (this confirms the name `FrameLoop`); errors and stopping for good; Web Workers and browser versions; whether it is labeled experimental in 2.1.0.
+    - Build `supertimeout-extras.js`, `supertimeout-extras.d.ts` with its type check, and `test/supertimeout-extras.test.js` (each new file needs a yes when building), then the README section.
+    - Run the add-on's checks as logged in “Add-on testing”: current headless Chrome, Edge and Firefox, then the owner's Windows 7 PC and old Android phone.
 
 ---
 
@@ -113,6 +118,7 @@ A script tag on GitHub Pages is not a product.
   - `package.json` with name, version, description, license, repository, `main` / `module` / `exports`, `files`.
   - Support ESM and a browser IIFE (script-tag) build so existing HTML demos still work.
   - Optional: CJS if you care about older Node bundlers.
+  - Order (decided 2026-12-21 and 2026-12-22, see `DESIGN_AND_DECISIONS.md`): packaging comes after the add-on. The first npm version is 2.1.0 and carries the core and the add-on, with the add-on as a second entry point, `supertimeout-js/extras`. Nothing about packaging itself is decided yet.
 
 - [x] **TypeScript types**
   - Either convert the source to TypeScript or add JSDoc + a committed `.d.ts`. Commercial consumers will not guess the API.
@@ -128,6 +134,7 @@ A script tag on GitHub Pages is not a product.
   - Document each release's API and supported browsers alongside its install instructions.
   - Demos now load the local `./supertimeout.js` (updated `supertimeout_example.html` and `superinterval_example.html`); switch to `dist/` if/when a build step is added.
   - Progress (2026-12-20): the README no longer offers a CDN link, warns against `@main`, says a version-pinned link comes with the 2.0.0 release, and has an “Upgrading from 1.0” section. Still to do at release: tag `v2.0.0`, add the `@v2.0.0` CDN link, and drop the in-development version note.
+  - Decided (2026-12-22, “Releases: the core as 2.0.0, the add-on with the npm package as 2.1.0”): 2.0.0 is the core alone, released as a Git tag with a version-pinned jsDelivr link and no npm package. Before tagging, the core's check page runs on the owner's Windows 7 PC and old Android phone. Each release step stays the owner's call.
 
 - [ ] **Do not leak internals on `globalThis` in the module build**
   - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers`, and `getActiveSuperTimerCount` to `globalThis`.
@@ -172,6 +179,7 @@ Without this section, the bug fixes will regress.
     - **Newest features used, with the first versions that have them:** `AggregateError` (Chrome 85 / Firefox 79, used since 2026-12-21 when several pausables throw), `#` private fields (Chrome 74 / Firefox 90), and `globalThis` (Chrome 71 / Firefox 65). Everything else is older: `class`, getters, static methods, symbol-named methods, default parameters, rest and spread, `for…of`, `Set`, `WeakMap`, `Symbol.for`, `Number.isFinite`, `Object.freeze` / `defineProperty`, and `performance.now()`. No `#` methods, `?.`, `??`, or `static` blocks. All of this is within Chrome 96 / Firefox 115.
     - **Runs in:** Node 22.24, 24.24, and 26.15 (full test suite), and in headless Chrome 159, Edge 159, and Firefox 162, both in a page and in a Web Worker, which has no `window` or `document`. Each browser run loaded the real file twice, kept the first copy, and checked pause-all, resume-all, callback arguments, and timing. Rerun on the same browsers after commit `1f209c6`, also checking `createStopped()` (including taken off its class), `start()`, the `true` / `false` returns, and the two `start()` warnings: all passed in page and worker. Rerun again after the hold model was built (own pause surviving resume-all, timers created during a global pause starting paused, `ignoreGlobalPause`, the misspelled-option error, and frozen `getPausedBy()` snapshots): all passed in page and worker. Rerun on 2026-12-21 after the interval-tick fix, adding a real-timer check that pausing inside a tick keeps a full period: all passed in page and worker. Rerun again on 2026-12-21 after `SuperInterval` moved to its own drift-corrected schedule (pausing inside a tick now keeps the real time left, so the check allows `delay` minus up to 50 ms): all passed in page and worker, with interval timing also checked in a hidden tab. Rerun again on 2026-12-21 after groups and pausables were built, adding a real-timer check of a group pause overlapping the global pause, a pausable held by both, and an `AggregateError` from two throwing pausables: all passed in page and worker. (A first run with all three browsers at once timed out waiting for Firefox; the final check ran one browser at a time.)
     - **Not tested:** the actual floor browsers (Chrome 96 / Samsung Internet 17, Firefox 115). The floor claim rests on the feature list above, as decided in `DESIGN_AND_DECISIONS.md` (“Verify the floor from documented feature support”). Node below 22 is not tested either. The syntax needs Node 12+, and Node below 16 uses the `Date.now()` fallback.
+    - **Planned (2026-12-22):** before 2.0.0, the core's check page runs by hand on the owner's Windows 7 PC (the last Chrome, Edge and Firefox for Windows 7, expected 109, 109 and 115 ESR) and old Android phone (its Chrome, stuck at its last version). That gives the floor its first real runs; the documented-support rule stays (see “Add-on testing” in `DESIGN_AND_DECISIONS.md`). Samsung Internet 17 is covered only if a device has it, or by Chromium 96 after the owner agrees.
 
 - [x] **Strip debug comments from the shipping source**
   - Long narrative comments about April 2024 experiments belong in git history or `TRIMMED.md`, not in the published library. Keep a short, accurate public comment header.
@@ -201,7 +209,7 @@ Without this section, the bug fixes will regress.
 
 - [x] **Document concurrency limits**
   - Browsers clamp nested timer delays. Say so. This library cannot beat that.
-  - Done (2026-12-21): the README's “Timer limits” section covers the nested-timer minimum (about 4 ms in browsers, 1 ms in Node), Windows lateness, hidden-tab throttling, and one callback running at a time. Measured on 2026-12-21 on Windows 11 (headless Chrome 159, Edge 159, Firefox 162, and Node 26): the about-4 ms minimum, the up-to-16 ms lateness, and hidden-tab rates of once a second, then once a minute in Chrome and Edge. The hidden tabs were background tabs opened through CDP or WebDriver BiDi, not a real hidden tab in a visible browser, which is still unchecked. Node's 1 ms minimum and mobile browsers stopping background tabs come from the platforms' documentation, not from our measurements.
+  - Done (2026-12-21): the README's “Timer limits” section covers the nested-timer minimum (about 4 ms in browsers, 1 ms in Node), Windows lateness, hidden-tab throttling, and one callback running at a time. Measured on 2026-12-21 on Windows 11 (headless Chrome 159, Edge 159, Firefox 162, and Node 26): the about-4 ms minimum, the up-to-16 ms lateness, and hidden-tab rates of once a second, then once a minute in Chrome and Edge. The hidden tabs were background tabs opened through CDP or WebDriver BiDi, not a real hidden tab in a visible browser, which is still unchecked (planned for the device visit on the owner's Windows 7 PC and Android phone). Node's 1 ms minimum and mobile browsers stopping background tabs come from the platforms' documentation, not from our measurements.
 
 ---
 
@@ -210,8 +218,8 @@ Without this section, the bug fixes will regress.
 1. State enum + clamp remaining time + `finally` cleanup (fixes 1–6 in section 1). *(done)*
 2. Tests for those paths so they cannot regress. *(done)*
 3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter. *(done)*
-4. Package, license, types, changelog, local demos. *(license, changelog, local demos, types done; package open)*
+4. Package, license, types, changelog, local demos. *(license, changelog, local demos, types done; package open, after the add-on)*
 5. README + CI. *(done)*
-6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done; groups and pausables built on 2026-12-21; freeze helper, the optional DOM add-on, waits for packaging)*
+6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done; groups and pausables built on 2026-12-21; freeze helper, now the `supertimeout-extras.js` add-on, designed on 2026-12-21 and 2026-12-22 and comes before packaging; frame-loop questions open)*
 
 Until sections 1–4 are done, do not describe this as production-ready.
