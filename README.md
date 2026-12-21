@@ -102,7 +102,7 @@ Calling `.start()` again on a timer you started with `.start()` or `.restart()` 
 ## Properties
 `remainingTime` gives the timer's remaining time in milliseconds. It is a whole number, rounded up. It updates while the timer is running and stays fixed while it is paused. Example: `oneParticularTimer.remainingTime`.
 
-Remaining time is measured with `performance.now()`, or `Date.now()` where `performance.now()` is not available. With `performance.now()`, changing the computer's clock does not change the remaining time. In background tabs and while the device sleeps, timers behave the way the browser or Node makes them behave. SuperTimeout cannot make them fire on time there.
+Remaining time is measured with `performance.now()`, or `Date.now()` where `performance.now()` is not available. With `performance.now()`, changing the computer's clock does not change the remaining time. In background tabs and while the device sleeps, timers behave the way the browser or Node makes them behave. SuperTimeout cannot make them fire on time there (see [Timer limits](#timer-limits)).
 
 These read-only properties are also available on both timer types:
 * `status`: `"idle"` (made with `createStopped` and not started yet), `"running"`, `"paused"`, `"cleared"`, or `"completed"`.
@@ -123,6 +123,15 @@ The delay must be a number greater than `0` and no larger than `2147483647` (abo
 Browsers can still hold timers back, for example in background tabs or while the device sleeps. For a clock or a countdown that must show the real time that has passed, work it out from `performance.now()` or `Date.now()` on each tick instead of counting ticks.
 
 If you test your code with Node's fake timers (`mock.timers` in `node:test`), advance the clock one period at a time. Those fake timers run everything due within one `tick()` at that tick's end time, so to `SuperInterval` a single `tick(1000)` looks like one very late tick. With a 100 ms interval it gives 1 callback, where the native `setInterval` gives 10.
+
+### Timer limits
+Both timer types run on the browser's or Node's own `setTimeout`, so they can never fire sooner or more precisely than it allows:
+* **Short delays have a minimum.** Once timers have been set from inside timer callbacks a few times in a row, browsers wait at least about 4 ms, even for a shorter delay (on Windows, sometimes closer to 16 ms). Every `SuperInterval` tick is set from inside the previous one, so an interval with a delay under 4 ms ticks about every 4 ms at most. Node has no such rule, but waits at least 1 ms.
+* **Timers run a little late.** On Windows, timers in Chrome, Edge, and Node often run up to about 16 ms late. With a delay of 32 ms or more, `SuperInterval` catches up lateness this small, so it does not add up over many ticks. With a shorter delay, a tick that late can be more than half the delay late, which restarts the schedule (see the rule above).
+* **Hidden tabs slow timers down.** While a tab is hidden, browsers run its timers about once a second at most. After a while hidden, Chrome and Edge can slow repeating timers, including the native `setInterval` and every `SuperInterval`, to once a minute. Mobile browsers may stop a background tab completely. A `SuperTimeout` then fires late. A `SuperInterval` ticks as often as the browser lets it and does not fire the missed ticks when the tab is shown again.
+* **Only one callback runs at a time.** A page or a worker runs one piece of JavaScript at a time, so a slow callback, or any other long task, delays every timer that falls due meanwhile.
+
+While a timer is overdue, its `remainingTime` reads `0` until the callback runs.
 
 See the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/supertimeout.js).
 ## Warning

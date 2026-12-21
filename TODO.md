@@ -195,8 +195,9 @@ Without this section, the bug fixes will regress.
   - Harmless today if pause is idempotent; keep it that way with tests after the status-enum refactor.
   - Done: the test “pausing an already-paused timer is harmless for timeouts and intervals” checks repeated `pause()`, `pauseAllSuperTimers()`, and `resume()`.
 
-- [ ] **Document concurrency limits**
+- [x] **Document concurrency limits**
   - Browsers clamp nested timer delays. Say so. This library cannot beat that.
+  - Done (2026-12-21): the README's “Timer limits” section covers the nested-timer minimum (about 4 ms in browsers, 1 ms in Node), Windows lateness, hidden-tab throttling, and one callback running at a time. Measured on 2026-12-21 on Windows 11 (headless Chrome 159, Edge 159, Firefox 162, and Node 26): the about-4 ms minimum, the up-to-16 ms lateness, and hidden-tab rates of once a second, then once a minute in Chrome and Edge. The hidden tabs were background tabs opened through CDP or WebDriver BiDi, not a real hidden tab in a visible browser, which is still unchecked. Node's 1 ms minimum and mobile browsers stopping background tabs come from the platforms' documentation, not from our measurements.
 
 ---
 
