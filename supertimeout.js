@@ -35,25 +35,51 @@
   let globalPaused = false;
   let globalPauseId = 0;
 
-  function readResumeOptions(options) {
+  // Pausables are objects with pause() and resume(). Each record says which sources may hold it.
+  // Records are weak, so a dropped group and its pausables can be garbage-collected together.
+  const pausableRecords = new WeakMap(); // item -> { global, groups, paused }
+  const globalPausables = new Set(); // items added with addSuperPausable()
+
+  // True when key is within two edits of name, ignoring case, for "did you mean" hints.
+  function isNearMiss(key, name) {
+    const a = key.toLowerCase();
+    const b = name.toLowerCase();
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i += 1) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j += 1) {
+        next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      row = next;
+    }
+    return row[b.length] <= 2;
+  }
+
+  // Strict, so a mistyped option throws instead of quietly doing the default.
+  function readBooleanOption(options, caller, name) {
     if (options === undefined) {
       return false;
     }
+    if (typeof options === "boolean") {
+      throw new Error(caller + " takes an options object: pass { " + name + ": " + options + " }, not " + options);
+    }
     if (typeof options !== "object" || options === null || Array.isArray(options)) {
-      throw new Error("resume() options must be an object such as { ignoreGlobalPause: true }");
+      throw new Error(caller + " options must be an object such as { " + name + ": true }");
     }
     for (const key of Object.keys(options)) {
-      if (key !== "ignoreGlobalPause") {
-        throw new Error("resume() got an unknown option: " + key);
+      if (key !== name) {
+        const hint = isNearMiss(key, name) ? " (did you mean " + name + "?)" : "";
+        throw new Error(caller + " got an unknown option: " + key + hint);
       }
     }
-    if (!("ignoreGlobalPause" in options)) {
+    if (!(name in options)) {
       return false;
     }
-    if (typeof options.ignoreGlobalPause !== "boolean") {
-      throw new Error("resume() option ignoreGlobalPause must be true or false");
+    const value = options[name]; // read once, so a getter cannot change it between check and use
+    if (typeof value !== "boolean") {
+      throw new Error(caller + " option " + name + " must be true or false");
     }
-    return options.ignoreGlobalPause;
+    return value;
   }
 
   // Monotonic clock, so changing the system clock does not move remaining times.
@@ -71,6 +97,66 @@
   const kAutoStart = Symbol("autoStart");
   const kSync = Symbol("sync");
   const kHeldByGlobal = Symbol("heldByGlobal");
+  const kIsHeld = Symbol("isHeld");
+  const kSetActive = Symbol("setActive");
+  const kLink = Symbol("link");
+  const kUnlink = Symbol("unlink");
+  const kTrack = Symbol("track");
+  const kSyncMembers = Symbol("syncMembers");
+  const kClear = Symbol("clear");
+
+  function isPausable(item) {
+    return (typeof item === "object" || typeof item === "function") && item !== null &&
+      typeof item.pause === "function" && typeof item.resume === "function";
+  }
+
+  function pausableRecord(item) {
+    let record = pausableRecords.get(item);
+    if (!record) {
+      record = { global: false, groups: new Set(), paused: false };
+      pausableRecords.set(item, record);
+    }
+    return record;
+  }
+
+  // Calls pause() when the first hold appears and resume() when the last one goes.
+  // The records change before user code runs; its errors are collected for throwCollected().
+  function syncPausable(item, errors) {
+    const record = pausableRecords.get(item);
+    if (!record) {
+      return;
+    }
+    let held = record.global && globalPaused;
+    for (const group of record.groups) {
+      held = held || group.isPaused;
+    }
+    if (!record.global && record.groups.size === 0) {
+      pausableRecords.delete(item);
+    }
+    if (held === record.paused) {
+      return;
+    }
+    record.paused = held;
+    try {
+      if (held) {
+        item.pause();
+      } else {
+        item.resume();
+      }
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+
+  // One error is rethrown as it is; several become one AggregateError.
+  function throwCollected(errors, caller) {
+    if (errors.length === 1) {
+      throw errors[0];
+    }
+    if (errors.length > 1) {
+      throw new AggregateError(errors, errors.length + " pausables threw during " + caller);
+    }
+  }
 
   // Set only while createStopped() runs the constructor; the constructor consumes it first.
   let nextStartsStopped = false;
@@ -97,6 +183,7 @@
     #warnedStart = false;
     #selfHold = false; // set by pause(), released by resume()
     #exemptPauseId = 0; // id of the global pause this timer may run through
+    #groups = new Set(); // groups this timer belongs to, remembered while it is not active
 
     constructor(callback, delay, args) {
       this.#createdStopped = nextStartsStopped;
@@ -150,8 +237,8 @@
       this.#token += 1;
       this.#status = "running";
       this.#startTime = now();
-      activeTimers.add(this);
-      if (this.#selfHold || this[kHeldByGlobal]()) {
+      this[kSetActive](true);
+      if (this[kIsHeld]()) {
         this.#status = "paused";
         return;
       }
@@ -162,9 +249,56 @@
       return globalPaused && this.#exemptPauseId !== globalPauseId;
     }
 
+    [kIsHeld]() {
+      if (this.#selfHold || this[kHeldByGlobal]()) {
+        return true;
+      }
+      for (const group of this.#groups) {
+        if (group.isPaused) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Active timers are counted by getActiveSuperTimerCount() and by their groups' has() and size.
+    [kSetActive](active) {
+      if (active) {
+        activeTimers.add(this);
+      } else {
+        activeTimers.delete(this);
+      }
+      for (const group of this.#groups) {
+        group[kTrack](this, active ? "active" : null);
+      }
+    }
+
+    [kLink](group) {
+      if (this.#groups.has(group)) {
+        return false;
+      }
+      this.#groups.add(group);
+      if (this.#status === "running" || this.#status === "paused") {
+        group[kTrack](this, "active");
+      } else if (this.#status === "idle") {
+        group[kTrack](this, "idle");
+      }
+      this[kSync]();
+      return true;
+    }
+
+    [kUnlink](group) {
+      if (!this.#groups.delete(group)) {
+        return false;
+      }
+      group[kTrack](this, null);
+      this[kSync]();
+      return true;
+    }
+
     // Brings the native timer in line with the holds: paused while any source holds it, running otherwise.
     [kSync]() {
-      const held = this.#selfHold || this[kHeldByGlobal]();
+      const held = this[kIsHeld]();
       if (this.#status === "running" && held) {
         this[kClearNative]();
         // Clamp to [0, delay]; 0 means due immediately (fires on next macrotask when resumed).
@@ -197,7 +331,7 @@
       this.#remainingTime = 0;
       this.#status = "completed";
       // Delist before invoking callback so a callback calling restart() re-enlists cleanly.
-      activeTimers.delete(this);
+      this[kSetActive](false);
       this.#callback.apply(this, this.#args);
     }
 
@@ -237,6 +371,13 @@
           holds.push("the global pause");
           releases.push("resumeAllSuperTimers() ends the global pause");
         }
+        const pausedGroups = [...this.#groups].filter((group) => group.isPaused);
+        for (const group of pausedGroups) {
+          holds.push(group.name === null ? "an unnamed group" : "the group \"" + group.name + "\"");
+        }
+        if (pausedGroups.length > 0) {
+          releases.push("each group's resume() releases its pause");
+        }
         const state = holds.length === 0
           ? "it is running"
           : "it is paused by " + holds.join(" and ") + " (" + releases.join("; ") + ")";
@@ -252,10 +393,11 @@
 
     getPausedBy() {
       const active = this.#status === "running" || this.#status === "paused";
+      const groups = active ? [...this.#groups].filter((group) => group.isPaused).map((group) => group.name) : [];
       return Object.freeze({
         self: active && this.#selfHold,
         global: active && this[kHeldByGlobal](),
-        groups: Object.freeze([]),
+        groups: Object.freeze(groups),
       });
     }
 
@@ -269,7 +411,7 @@
     }
 
     resume(options) {
-      const ignoreGlobalPause = readResumeOptions(options);
+      const ignoreGlobalPause = readBooleanOption(options, "resume()", "ignoreGlobalPause");
       if (this.#status !== "running" && this.#status !== "paused") {
         return false;
       }
@@ -298,13 +440,17 @@
     }
 
     clear() {
+      this[kClear]();
+    }
+
+    [kClear]() {
       this.#selfHold = false;
       this.#token += 1;
       this[kClearNative]();
       this.#startTime = null;
       this.#remainingTime = this.#delay;
       this.#status = "cleared";
-      activeTimers.delete(this);
+      this[kSetActive](false);
     }
   }
 
@@ -374,6 +520,176 @@
     }
   }
 
+  // A group is one more hold on each member. It tracks its unfinished timers; a timer remembers its groups.
+  class SuperTimerGroup {
+    #name;
+    #paused = false;
+    #timers = new Set(); // running or paused: counted by has() and size
+    #idleTimers = new Set(); // not started yet: reached only by clearTimers()
+    #pausables = new Set();
+
+    constructor(name = null) {
+      if (name !== null && typeof name !== "string") {
+        throw new Error("SuperTimerGroup name must be a string or null");
+      }
+      this.#name = name;
+    }
+
+    get name() {
+      return this.#name;
+    }
+
+    get isPaused() {
+      return this.#paused;
+    }
+
+    get size() {
+      return this.#timers.size + this.#pausables.size;
+    }
+
+    // state is "active", "idle", or null when the group should not hold the timer.
+    [kTrack](timer, state) {
+      this.#timers.delete(timer);
+      this.#idleTimers.delete(timer);
+      if (state === "active") {
+        this.#timers.add(timer);
+      } else if (state === "idle") {
+        this.#idleTimers.add(timer);
+      }
+    }
+
+    has(item) {
+      return this.#timers.has(item) || this.#pausables.has(item);
+    }
+
+    add(item) {
+      if (item instanceof SuperTimerGroup) {
+        throw new Error("SuperTimerGroup.add() does not accept a group; groups cannot be nested");
+      }
+      if (item instanceof SuperTimer) {
+        return item[kLink](this);
+      }
+      if (!isPausable(item)) {
+        throw new Error("SuperTimerGroup.add() needs a SuperTimeout, a SuperInterval, or an object with pause() and resume() methods");
+      }
+      if (this.#pausables.has(item)) {
+        return false;
+      }
+      this.#pausables.add(item);
+      pausableRecord(item).groups.add(this);
+      const errors = [];
+      syncPausable(item, errors);
+      throwCollected(errors, "SuperTimerGroup.add()");
+      return true;
+    }
+
+    // Also forgets the link of a completed or cleared timer, so restart() does not rejoin.
+    remove(item) {
+      if (item instanceof SuperTimer) {
+        return item[kUnlink](this);
+      }
+      if (!this.#pausables.delete(item)) {
+        return false;
+      }
+      pausableRecords.get(item).groups.delete(this);
+      const errors = [];
+      syncPausable(item, errors);
+      throwCollected(errors, "SuperTimerGroup.remove()");
+      return true;
+    }
+
+    pause() {
+      if (this.#paused) {
+        return false;
+      }
+      this.#paused = true;
+      this[kSyncMembers]("SuperTimerGroup.pause()");
+      return true;
+    }
+
+    resume() {
+      if (!this.#paused) {
+        return false;
+      }
+      this.#paused = false;
+      this[kSyncMembers]("SuperTimerGroup.resume()");
+      return true;
+    }
+
+    // Clears the running, paused, and idle timers. They keep their link for restart() unless unlink is true.
+    clearTimers(options) {
+      const unlink = readBooleanOption(options, "SuperTimerGroup.clearTimers()", "unlink");
+      const timers = [...this.#timers, ...this.#idleTimers];
+      for (const timer of timers) {
+        timer[kClear]();
+        if (unlink) {
+          timer[kUnlink](this);
+        }
+      }
+      return timers.length;
+    }
+
+    [kSyncMembers](caller) {
+      for (const timer of [...this.#timers]) {
+        timer[kSync]();
+      }
+      const errors = [];
+      for (const item of [...this.#pausables]) {
+        syncPausable(item, errors);
+      }
+      throwCollected(errors, caller);
+    }
+  }
+
+  // The global pause can change only pausables added with addSuperPausable().
+  function syncAllPausables(caller) {
+    const errors = [];
+    for (const item of [...globalPausables]) {
+      syncPausable(item, errors);
+    }
+    throwCollected(errors, caller);
+  }
+
+  function checkNotTimerOrGroup(item, caller) {
+    if (item instanceof SuperTimer) {
+      throw new Error(caller + " does not accept a timer; timers already follow pauseAllSuperTimers()");
+    }
+    if (item instanceof SuperTimerGroup) {
+      throw new Error(caller + " does not accept a SuperTimerGroup; pause-all must not release a group's pause");
+    }
+  }
+
+  function addSuperPausable(item) {
+    checkNotTimerOrGroup(item, "addSuperPausable()");
+    if (!isPausable(item)) {
+      throw new Error("addSuperPausable() needs an object with pause() and resume() methods");
+    }
+    const record = pausableRecord(item);
+    if (record.global) {
+      return false;
+    }
+    record.global = true;
+    globalPausables.add(item);
+    const errors = [];
+    syncPausable(item, errors);
+    throwCollected(errors, "addSuperPausable()");
+    return true;
+  }
+
+  function removeSuperPausable(item) {
+    checkNotTimerOrGroup(item, "removeSuperPausable()");
+    const record = pausableRecords.get(item);
+    if (!record || !record.global) {
+      return false;
+    }
+    record.global = false;
+    globalPausables.delete(item);
+    const errors = [];
+    syncPausable(item, errors);
+    throwCollected(errors, "removeSuperPausable()");
+    return true;
+  }
+
   function pauseAllSuperTimers() {
     if (globalPaused) {
       return;
@@ -383,6 +699,7 @@
     for (const timer of [...activeTimers]) {
       timer[kSync]();
     }
+    syncAllPausables("pauseAllSuperTimers()");
   }
 
   function resumeAllSuperTimers() {
@@ -393,6 +710,7 @@
     for (const timer of [...activeTimers]) {
       timer[kSync]();
     }
+    syncAllPausables("resumeAllSuperTimers()");
   }
 
   // Backward-compatible alias for resumeAllSuperTimers
@@ -410,5 +728,8 @@
   global.resumeAllSuperTimers = resumeAllSuperTimers;
   global.unpauseAllSuperTimers = unpauseAllSuperTimers;
   global.getActiveSuperTimerCount = getActiveSuperTimerCount;
+  global.SuperTimerGroup = SuperTimerGroup;
+  global.addSuperPausable = addSuperPausable;
+  global.removeSuperPausable = removeSuperPausable;
   Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION }) });
 })(globalThis);

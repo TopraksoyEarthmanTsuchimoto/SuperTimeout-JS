@@ -1,6 +1,6 @@
 # Timer Groups Plan
 
-**Status:** Original proposal, partly superseded. The design was settled on 2026-12-20 in `DESIGN_AND_DECISIONS.md` (“Pause model”, “`pausedBy`”, and the three “Timer groups” entries), and those entries win wherever this plan differs. The timer's own hold and the global hold are built. Groups and pausables are not built and still need a go-ahead.
+**Status:** Original proposal, partly superseded. The design was settled on 2026-12-20 in `DESIGN_AND_DECISIONS.md` (“Pause model”, “`pausedBy`”, and the three “Timer groups” entries), and those entries win wherever this plan differs. The timer's own hold and the global hold are built. Groups and pausables were built on 2026-12-21, after the last open details were logged (“Timer groups and pausables: the last open details”).
 
 ## Goal
 
@@ -48,9 +48,9 @@ The `{ group }` constructor option proposed above conflicts with the logged extr
 
 1. **Settle the API and behavior contract.** Confirm the constructor option, group methods, membership rules, and how overlapping pauses behave. *(Done 2026-12-20; the constructor option was dropped.)*
 2. **Update timer state management.** Track pause sources so one caller cannot unintentionally undo another caller's pause. Keep remaining time stable while several pause sources overlap. *(Done for the timer's own hold and the global hold; group holds come with step 3.)*
-3. **Add `SuperTimerGroup`.** Give it `pause()` and `resume()` methods and track its active timers. Preserve existing global controls and aliases.
-4. **Cover lifecycle cases in the existing test suite.** Include overlapping group/global/manual pauses, timers created or restarted in a paused group, completion, clearing, callback re-entrancy, and repeated pause/resume calls.
-5. **Document and demonstrate the feature.** Add a focused example and explain when to use a group versus the existing global controls.
+3. **Add `SuperTimerGroup`.** Give it `pause()` and `resume()` methods and track its active timers. Preserve existing global controls and aliases. *(Done 2026-12-21, with pausables.)*
+4. **Cover lifecycle cases in the existing test suite.** Include overlapping group/global/manual pauses, timers created or restarted in a paused group, completion, clearing, callback re-entrancy, and repeated pause/resume calls. *(Done 2026-12-21: 18 new tests.)*
+5. **Document and demonstrate the feature.** Add a focused example and explain when to use a group versus the existing global controls. *(README done 2026-12-21; a demo page would be a new file and needs its own yes.)*
 6. **Check compatibility.** Keep the shipped code within the project's browser floor and avoid DOM dependencies.
 
 ## Completion criteria

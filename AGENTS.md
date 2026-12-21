@@ -62,10 +62,11 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 
 Current names (unreleased 2.0.0, see `CHANGELOG.md`):
 
-- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`.
+- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `addSuperPausable`, `removeSuperPausable`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
 - Static factories: `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create an `"idle"` timer that waits for `start()`.
-- Instance methods: `start`, `pause`, `resume(options?)`, `clear`, `restart`, `getPausedBy`. `start`, `pause`, and `resume` return `true` if the call changed the timer's pause controls (or started it), `false` otherwise. `resume({ ignoreGlobalPause: true })` runs a timer through the current global pause. `getPausedBy()` returns a frozen `{ self, global, groups }` snapshot.
+- Instance methods: `start`, `pause`, `resume(options?)`, `clear`, `restart`, `getPausedBy`. `start`, `pause`, and `resume` return `true` if the call changed the timer's pause controls (or started it), `false` otherwise. `resume({ ignoreGlobalPause: true })` runs a timer through the current global pause. `getPausedBy()` returns a frozen `{ self, global, groups }` snapshot; `groups` lists the names of the groups holding the timer.
+- Groups: `new SuperTimerGroup(name?)` with `add`, `remove`, `has`, `pause`, `resume`, `clearTimers(options?)`, and read-only `name`, `isPaused`, `size`. Pausables (objects with `pause()` / `resume()`) join the global pause with `addSuperPausable` / `removeSuperPausable` and groups with `group.add` (see `DESIGN_AND_DECISIONS.md`, the “Timer groups” entries).
 - Pausing uses independent holds: a timer's own `pause()` and the global pause are separate, and the global pause lasts until `resumeAllSuperTimers()` (see `DESIGN_AND_DECISIONS.md`, “Pause model”).
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
 

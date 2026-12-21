@@ -87,7 +87,7 @@ test("the library uses no DOM or Node-only globals and runs without them", (t) =
   // The test context has only timers and JavaScript built-ins: no window, document, or performance.
   const ctx = loadLibrary(t, { performance: "none" });
   assert.equal(vm.runInContext("typeof window + typeof document + typeof performance", ctx), "undefinedundefinedundefined");
-  for (const name of ["SuperTimeout", "SuperInterval", "pauseAllSuperTimers", "resumeAllSuperTimers", "unpauseAllSuperTimers", "getActiveSuperTimerCount"]) {
+  for (const name of ["SuperTimeout", "SuperInterval", "pauseAllSuperTimers", "resumeAllSuperTimers", "unpauseAllSuperTimers", "getActiveSuperTimerCount", "SuperTimerGroup", "addSuperPausable", "removeSuperPausable"]) {
     assert.equal(typeof ctx[name], "function", name);
   }
 });
@@ -101,6 +101,9 @@ test("loading the script twice keeps the first copy so pause-all still reaches e
     resumeAllSuperTimers: ctx.resumeAllSuperTimers,
     unpauseAllSuperTimers: ctx.unpauseAllSuperTimers,
     getActiveSuperTimerCount: ctx.getActiveSuperTimerCount,
+    SuperTimerGroup: ctx.SuperTimerGroup,
+    addSuperPausable: ctx.addSuperPausable,
+    removeSuperPausable: ctx.removeSuperPausable,
   };
   let calls = 0;
   const early = new ctx.SuperTimeout(() => {
@@ -1575,4 +1578,650 @@ test("the catch-up tick after resume() follows the same late-tick rule, and paus
   t.mock.timers.tick(1);
   assert.deepEqual(tickTimes, [130, 700]);
   iv.clear();
+});
+
+// --- Timer groups and pausables ---
+
+// The names in getPausedBy().groups, as a plain array in this realm.
+function groupNames(timer) {
+  return [...timer.getPausedBy().groups];
+}
+
+// A pausable that records its calls in `log` as "<label>.pause" and "<label>.resume".
+function makePausable(log, label, hooks = {}) {
+  return {
+    pause() {
+      log.push(label + ".pause");
+      if (hooks.pause) {
+        hooks.pause();
+      }
+    },
+    resume() {
+      log.push(label + ".resume");
+      if (hooks.resume) {
+        hooks.resume();
+      }
+    },
+  };
+}
+
+test("a group pauses and resumes only its own timers and keeps their remaining time", (t) => {
+  const ctx = loadLibrary(t);
+  const fired = [];
+  const group = new ctx.SuperTimerGroup("lesson");
+  const member = new ctx.SuperTimeout(() => fired.push("member"), 100);
+  const other = new ctx.SuperTimeout(() => fired.push("other"), 100);
+  assert.equal(group.add(member), true);
+  assert.equal(group.has(member), true);
+  assert.equal(group.has(other), false);
+  assert.equal(group.size, 1);
+
+  t.mock.timers.tick(30);
+  assert.equal(group.pause(), true);
+  assert.equal(group.pause(), false);
+  assert.equal(group.isPaused, true);
+  assert.equal(member.status, "paused");
+  assert.equal(member.isPaused, true);
+  assert.equal(member.remainingTime, 70);
+  assert.deepEqual(groupNames(member), ["lesson"]);
+  assert.equal(other.status, "running");
+
+  t.mock.timers.tick(500);
+  assert.deepEqual(fired, ["other"]);
+  assert.equal(member.remainingTime, 70);
+  assert.equal(group.resume(), true);
+  assert.equal(group.resume(), false);
+  t.mock.timers.tick(69);
+  assert.deepEqual(fired, ["other"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(fired, ["other", "member"]);
+});
+
+test("a timer runs only when its own pause, the global pause, and every one of its groups let go", (t) => {
+  const ctx = loadLibrary(t);
+  let calls = 0;
+  const a = new ctx.SuperTimerGroup("a");
+  const b = new ctx.SuperTimerGroup();
+  const timer = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+  a.add(timer);
+  b.add(timer);
+  t.mock.timers.tick(20);
+
+  b.pause();
+  timer.pause();
+  ctx.pauseAllSuperTimers();
+  a.pause();
+  assert.deepEqual(holds(timer), [true, true, 2]);
+  assert.deepEqual(groupNames(timer), ["a", null]);
+
+  // ignoreGlobalPause escapes only the global pause; the groups still hold the timer.
+  assert.equal(timer.resume({ ignoreGlobalPause: true }), true);
+  assert.deepEqual(holds(timer), [false, false, 2]);
+  assert.equal(timer.status, "paused");
+  ctx.resumeAllSuperTimers();
+  a.resume();
+  assert.deepEqual(groupNames(timer), [null]);
+  assert.equal(timer.status, "paused");
+  t.mock.timers.tick(1000);
+  assert.equal(calls, 0);
+  assert.equal(timer.remainingTime, 80);
+
+  b.resume();
+  assert.equal(timer.status, "running");
+  assert.deepEqual(holds(timer), [false, false, 0]);
+  t.mock.timers.tick(80);
+  assert.equal(calls, 1);
+});
+
+test("adding a running timer to a paused group pauses it at once, and removing it releases that hold", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  group.pause();
+  const timer = new ctx.SuperInterval(() => {}, 100);
+  t.mock.timers.tick(40);
+  assert.equal(group.add(timer), true);
+  assert.equal(group.add(timer), false);
+  assert.equal(timer.status, "paused");
+  assert.equal(timer.remainingTime, 60);
+  t.mock.timers.tick(500);
+  assert.equal(group.remove(timer), true);
+  assert.equal(group.remove(timer), false);
+  assert.equal(group.has(timer), false);
+  assert.equal(group.size, 0);
+  assert.equal(timer.status, "running");
+  assert.equal(timer.remainingTime, 60);
+  timer.clear();
+});
+
+test("an idle timer added to a paused group stays idle, and start() under the group's hold makes it paused with its full delay", (t) => {
+  const ctx = loadLibrary(t);
+  let calls = 0;
+  const group = new ctx.SuperTimerGroup("g");
+  group.pause();
+  const timer = ctx.SuperTimeout.createStopped(() => {
+    calls += 1;
+  }, 100);
+  assert.equal(group.add(timer), true);
+  assert.equal(timer.status, "idle");
+  assert.equal(group.has(timer), false);
+  assert.equal(group.size, 0);
+  assert.deepEqual(holds(timer), [false, false, 0]);
+
+  t.mock.timers.tick(50);
+  assert.equal(timer.start(), true);
+  assert.equal(timer.status, "paused");
+  assert.equal(timer.remainingTime, 100);
+  assert.equal(group.has(timer), true);
+  assert.equal(group.size, 1);
+  assert.deepEqual(groupNames(timer), ["g"]);
+  group.resume();
+  t.mock.timers.tick(100);
+  assert.equal(calls, 1);
+});
+
+test("a completed or cleared timer leaves the group's count but rejoins on restart(), unless remove() forgot the link", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  let calls = 0;
+  const timeout = new ctx.SuperTimeout(() => {
+    calls += 1;
+  }, 100);
+  const cleared = new ctx.SuperInterval(() => {}, 100);
+  group.add(timeout);
+  group.add(cleared);
+  assert.equal(group.size, 2);
+
+  t.mock.timers.tick(100);
+  cleared.clear();
+  assert.equal(calls, 1);
+  assert.equal(group.has(timeout), false);
+  assert.equal(group.has(cleared), false);
+  assert.equal(group.size, 0);
+  assert.equal(group.add(timeout), false, "the link is remembered");
+
+  group.pause();
+  timeout.restart();
+  assert.equal(timeout.status, "paused");
+  assert.equal(group.has(timeout), true);
+  assert.equal(group.size, 1);
+
+  // has() is false for the cleared timer, but remove() still forgets its link.
+  assert.equal(group.remove(cleared), true);
+  assert.equal(group.remove(cleared), false);
+  cleared.restart();
+  assert.equal(cleared.status, "running");
+  assert.equal(group.has(cleared), false);
+  cleared.clear();
+
+  group.resume();
+  t.mock.timers.tick(100);
+  assert.equal(calls, 2);
+});
+
+test("a timeout restarted in its own callback while its group is paused starts paused", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  let calls = 0;
+  const timer = new ctx.SuperTimeout(function () {
+    calls += 1;
+    if (calls === 1) {
+      group.pause();
+      this.restart();
+    }
+  }, 100);
+  group.add(timer);
+  t.mock.timers.tick(100);
+  assert.equal(calls, 1);
+  assert.equal(timer.status, "paused");
+  assert.equal(timer.remainingTime, 100);
+  assert.equal(group.has(timer), true);
+  group.resume();
+  t.mock.timers.tick(100);
+  assert.equal(calls, 2);
+});
+
+test("an interval in a group keeps its remaining time across the group's pause", (t) => {
+  const ctx = loadLibrary(t);
+  const tickTimes = [];
+  const group = new ctx.SuperTimerGroup("g");
+  const iv = new ctx.SuperInterval(() => tickTimes.push(Date.now()), 100);
+  group.add(iv);
+  tickPeriods(t, 100, 1);
+  t.mock.timers.tick(30);
+  group.pause();
+  t.mock.timers.tick(1000);
+  group.resume();
+  t.mock.timers.tick(70);
+  assert.deepEqual(tickTimes, [100, 1200]);
+  tickPeriods(t, 100, 1);
+  assert.deepEqual(tickTimes, [100, 1200, 1300]);
+  iv.clear();
+});
+
+test("start() on a timer that new already started names the groups that hold it", (t) => {
+  const ctx = loadLibrary(t);
+  const warnings = captureWarnings(ctx);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  const named = new ctx.SuperTimerGroup("lesson");
+  const unnamed = new ctx.SuperTimerGroup();
+  named.add(timer);
+  unnamed.add(timer);
+  named.pause();
+  unnamed.pause();
+  assert.equal(timer.start(), false);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /paused by the group "lesson" and an unnamed group \(each group's resume\(\) releases its pause\)/);
+});
+
+test("SuperTimerGroup names are a string or null, and name is read-only", (t) => {
+  const ctx = loadLibrary(t);
+  assert.equal(new ctx.SuperTimerGroup().name, null);
+  assert.equal(new ctx.SuperTimerGroup(null).name, null);
+  assert.equal(new ctx.SuperTimerGroup("lesson").name, "lesson");
+  assert.equal(new ctx.SuperTimerGroup("").name, "");
+  for (const bad of [42, {}, ["a"], true, Symbol("s")]) {
+    assert.throws(() => new ctx.SuperTimerGroup(bad), /name must be a string or null/);
+  }
+  const group = new ctx.SuperTimerGroup("lesson");
+  assert.throws(() => {
+    group.name = "other";
+  }, TypeError);
+  assert.equal(group.name, "lesson");
+});
+
+test("group.add() accepts timers and pausables, and rejects groups and other values", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  assert.throws(() => group.add(new ctx.SuperTimerGroup("inner")), /groups cannot be nested/);
+  for (const bad of [undefined, null, 1, "x", {}, { pause() {} }, { pause() {}, resume: 1 }]) {
+    assert.throws(() => group.add(bad), /needs a SuperTimeout, a SuperInterval, or an object with pause\(\) and resume\(\)/);
+  }
+  assert.equal(group.size, 0);
+  const log = [];
+  const item = makePausable(log, "p");
+  assert.equal(group.add(item), true);
+  assert.equal(group.add(item), false);
+  assert.equal(group.has(item), true);
+  assert.equal(group.size, 1);
+  assert.equal(group.has({}), false);
+  assert.equal(group.has(undefined), false);
+  assert.equal(group.remove({}), false);
+  assert.equal(group.remove(new ctx.SuperTimerGroup()), false);
+  assert.equal(group.remove(item), true);
+  assert.equal(group.remove(item), false);
+  assert.deepEqual(log, []);
+});
+
+test("a pausable held by several sources gets pause() on the first hold and resume() on the last", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  const item = makePausable(log, "p");
+  const a = new ctx.SuperTimerGroup("a");
+  const b = new ctx.SuperTimerGroup("b");
+  assert.equal(ctx.addSuperPausable(item), true);
+  a.add(item);
+  b.add(item);
+
+  a.pause();
+  ctx.pauseAllSuperTimers();
+  b.pause();
+  assert.deepEqual(log, ["p.pause"]);
+  a.resume();
+  ctx.resumeAllSuperTimers();
+  assert.deepEqual(log, ["p.pause"]);
+  b.resume();
+  assert.deepEqual(log, ["p.pause", "p.resume"]);
+
+  // Removing the item from its last holding source also releases it.
+  b.pause();
+  a.pause();
+  assert.equal(a.remove(item), true);
+  assert.deepEqual(log, ["p.pause", "p.resume", "p.pause"]);
+  assert.equal(b.remove(item), true);
+  assert.deepEqual(log, ["p.pause", "p.resume", "p.pause", "p.resume"]);
+
+  ctx.pauseAllSuperTimers();
+  assert.equal(ctx.removeSuperPausable(item), true);
+  assert.equal(ctx.removeSuperPausable(item), false);
+  assert.deepEqual(log, ["p.pause", "p.resume", "p.pause", "p.resume", "p.pause", "p.resume"]);
+  ctx.resumeAllSuperTimers();
+  assert.equal(log.length, 6);
+});
+
+test("pause-all holds only pausables added with addSuperPausable(), and one added during a global pause pauses at once", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  const groupOnly = makePausable(log, "groupOnly");
+  const lateGlobal = makePausable(log, "lateGlobal");
+  const group = new ctx.SuperTimerGroup("g");
+  group.add(groupOnly);
+
+  ctx.pauseAllSuperTimers();
+  assert.deepEqual(log, []);
+  assert.equal(ctx.addSuperPausable(lateGlobal), true);
+  assert.equal(ctx.addSuperPausable(lateGlobal), false);
+  assert.deepEqual(log, ["lateGlobal.pause"]);
+  ctx.resumeAllSuperTimers();
+  assert.deepEqual(log, ["lateGlobal.pause", "lateGlobal.resume"]);
+
+  // Pausables are not timers, so the active timer count ignores them.
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+});
+
+test("addSuperPausable() and removeSuperPausable() reject timers and groups", (t) => {
+  const ctx = loadLibrary(t);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  const group = new ctx.SuperTimerGroup("g");
+  for (const fn of [ctx.addSuperPausable, ctx.removeSuperPausable]) {
+    assert.throws(() => fn(timer), /does not accept a timer/);
+    assert.throws(() => fn(group), /does not accept a SuperTimerGroup/);
+  }
+  for (const bad of [undefined, null, 1, {}, { pause() {} }]) {
+    assert.throws(() => ctx.addSuperPausable(bad), /needs an object with pause\(\) and resume\(\)/);
+    assert.equal(ctx.removeSuperPausable(bad), false);
+  }
+  assert.equal(ctx.removeSuperPausable({ pause() {}, resume() {} }), false);
+  timer.clear();
+});
+
+test("one throwing pausable rethrows its own error after the rest are handled", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  const boom = new Error("boom");
+  const group = new ctx.SuperTimerGroup("g");
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  group.add(timer);
+  group.add(makePausable(log, "first", { pause: () => { throw boom; } }));
+  group.add(makePausable(log, "second"));
+
+  assert.throws(() => group.pause(), (error) => error === boom);
+  assert.equal(group.isPaused, true);
+  assert.equal(timer.status, "paused");
+  assert.deepEqual(log, ["first.pause", "second.pause"]);
+  assert.equal(group.resume(), true);
+  assert.deepEqual(log, ["first.pause", "second.pause", "first.resume", "second.resume"]);
+  assert.equal(timer.status, "running");
+  timer.clear();
+});
+
+test("several throwing pausables are thrown together as one AggregateError", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  const errors = [new Error("one"), new Error("two")];
+  ctx.addSuperPausable(makePausable(log, "a", { resume: () => { throw errors[0]; } }));
+  ctx.addSuperPausable(makePausable(log, "b"));
+  ctx.addSuperPausable(makePausable(log, "c", { resume: () => { throw errors[1]; } }));
+  ctx.pauseAllSuperTimers();
+  assert.throws(() => ctx.resumeAllSuperTimers(), (error) => {
+    assert.equal(error.name, "AggregateError");
+    assert.deepEqual([...error.errors], errors);
+    assert.match(error.message, /2 pausables threw during resumeAllSuperTimers\(\)/);
+    return true;
+  });
+  assert.deepEqual(log, ["a.pause", "b.pause", "c.pause", "a.resume", "b.resume", "c.resume"]);
+  // The global pause has ended, so a new global pause pauses all three again.
+  ctx.pauseAllSuperTimers();
+  assert.equal(log.length, 9);
+});
+
+test("a failed add() throws but leaves the pausable registered", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  const boom = new Error("cannot pause");
+  const item = makePausable(log, "p", { pause: () => { throw boom; } });
+  const group = new ctx.SuperTimerGroup("g");
+  group.pause();
+  assert.throws(() => group.add(item), (error) => error === boom);
+  assert.equal(group.has(item), true);
+  assert.equal(group.size, 1);
+  assert.equal(group.add(item), false);
+  group.resume();
+  assert.deepEqual(log, ["p.pause", "p.resume"]);
+
+  ctx.pauseAllSuperTimers();
+  const globalItem = makePausable(log, "q", { pause: () => { throw boom; } });
+  assert.throws(() => ctx.addSuperPausable(globalItem), (error) => error === boom);
+  assert.equal(ctx.addSuperPausable(globalItem), false);
+  ctx.resumeAllSuperTimers();
+  assert.deepEqual(log, ["p.pause", "p.resume", "q.pause", "q.resume"]);
+});
+
+test("pause-all and resume-all loop over a snapshot while pausables add, remove, and clear things", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  let lateTimer = null;
+  const doomed = new ctx.SuperTimeout(() => {}, 100);
+  const later = makePausable(log, "later");
+  const extra = makePausable(log, "extra");
+  const removed = makePausable(log, "removed");
+  const first = makePausable(log, "first", {
+    pause: () => {
+      ctx.addSuperPausable(later);
+      ctx.removeSuperPausable(removed);
+      doomed.clear();
+      lateTimer = new ctx.SuperTimeout(() => {}, 100);
+    },
+    resume: () => {
+      ctx.removeSuperPausable(later);
+      ctx.addSuperPausable(extra);
+    },
+  });
+  ctx.addSuperPausable(first);
+  ctx.addSuperPausable(removed);
+
+  ctx.pauseAllSuperTimers();
+  assert.deepEqual(log, ["first.pause", "later.pause"]);
+  assert.equal(doomed.status, "cleared");
+  assert.equal(lateTimer.status, "paused");
+
+  ctx.resumeAllSuperTimers();
+  // later is released once, by removeSuperPausable(), and extra joins with nothing to pause it.
+  assert.deepEqual(log, ["first.pause", "later.pause", "first.resume", "later.resume"]);
+  assert.equal(lateTimer.status, "running");
+  // first.pause() adds later again, which pauses it at once, before the loop reaches extra.
+  ctx.pauseAllSuperTimers();
+  assert.deepEqual(log.slice(4), ["first.pause", "later.pause", "extra.pause"]);
+  lateTimer.clear();
+});
+
+test("group.pause() and group.resume() loop over a snapshot while pausables change the group", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  const group = new ctx.SuperTimerGroup("g");
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  const removed = makePausable(log, "removed");
+  const joined = makePausable(log, "joined");
+  const first = makePausable(log, "first", {
+    pause: () => {
+      group.remove(removed);
+      group.add(joined);
+      group.remove(timer);
+    },
+    resume: () => {
+      group.remove(joined);
+    },
+  });
+  group.add(first);
+  group.add(removed);
+  group.add(timer);
+
+  group.pause();
+  assert.deepEqual(log, ["first.pause", "joined.pause"]);
+  assert.equal(timer.status, "running");
+  assert.equal(group.size, 2);
+
+  group.resume();
+  assert.deepEqual(log, ["first.pause", "joined.pause", "first.resume", "joined.resume"]);
+  assert.equal(group.size, 1);
+  timer.clear();
+});
+
+test("group.clearTimers() clears the group's running, paused, and idle timers, which keep their link for restart()", (t) => {
+  const ctx = loadLibrary(t);
+  const log = [];
+  const group = new ctx.SuperTimerGroup("g");
+  const running = new ctx.SuperTimeout(() => log.push("running fired"), 100);
+  const paused = new ctx.SuperInterval(() => log.push("paused ticked"), 100);
+  const idle = ctx.SuperTimeout.createStopped(() => log.push("idle fired"), 100);
+  const outsider = new ctx.SuperTimeout(() => log.push("outsider fired"), 100);
+  group.add(running);
+  group.add(paused);
+  group.add(idle);
+  group.add(makePausable(log, "p"));
+  paused.pause();
+
+  assert.equal(group.clearTimers(), 3);
+  assert.equal(running.status, "cleared");
+  assert.equal(paused.status, "cleared");
+  assert.equal(idle.status, "cleared");
+  assert.equal(outsider.status, "running");
+  assert.equal(group.size, 1, "only the pausable is left");
+  assert.equal(group.isPaused, false);
+  assert.equal(group.clearTimers(), 0);
+
+  group.pause();
+  assert.deepEqual(log, ["p.pause"]);
+  running.restart();
+  idle.restart();
+  assert.equal(running.status, "paused");
+  assert.equal(idle.status, "paused");
+  assert.equal(group.has(running), true);
+  assert.equal(group.clearTimers(), 2);
+  assert.equal(group.isPaused, true);
+  assert.equal(group.add(running), false, "the link is still remembered");
+
+  t.mock.timers.tick(100);
+  assert.deepEqual(log, ["p.pause", "outsider fired"]);
+});
+
+test("group.clearTimers() skips idle timers that were removed, cleared, or started meanwhile", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  const removed = ctx.SuperTimeout.createStopped(() => {}, 100);
+  const cleared = ctx.SuperTimeout.createStopped(() => {}, 100);
+  const started = ctx.SuperTimeout.createStopped(() => {}, 100);
+  const finished = ctx.SuperTimeout.createStopped(() => {}, 50);
+  for (const timer of [removed, cleared, started, finished]) {
+    group.add(timer);
+  }
+  assert.equal(group.size, 0, "idle timers are not counted");
+  assert.equal(group.remove(removed), true);
+  cleared.clear();
+  started.start();
+  finished.start();
+  t.mock.timers.tick(50);
+  assert.equal(finished.status, "completed");
+
+  assert.equal(group.clearTimers(), 1, "only the started timer is left to clear");
+  assert.equal(removed.status, "idle");
+  assert.equal(started.status, "cleared");
+  assert.equal(finished.status, "completed");
+});
+
+test("group.clearTimers({ unlink: true }) also drops the links of the timers it clears, including idle ones", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  const running = new ctx.SuperTimeout(() => {}, 100);
+  const idle = ctx.SuperTimeout.createStopped(() => {}, 100);
+  const completed = new ctx.SuperTimeout(() => {}, 50);
+  group.add(running);
+  group.add(idle);
+  group.add(completed);
+  t.mock.timers.tick(50);
+
+  assert.equal(group.clearTimers({ unlink: true }), 2);
+  assert.equal(running.status, "cleared");
+  assert.equal(idle.status, "cleared");
+  group.pause();
+  running.restart();
+  idle.restart();
+  assert.equal(running.status, "running", "no longer in the paused group");
+  assert.equal(idle.status, "running");
+  assert.equal(group.has(running), false);
+  assert.equal(group.remove(running), false);
+
+  // A completed timer is not held by the group, so its link stays.
+  completed.restart();
+  assert.equal(completed.status, "paused");
+  assert.equal(group.has(completed), true);
+  running.clear();
+  idle.clear();
+  completed.clear();
+});
+
+test("group.clearTimers() options must be an object with a boolean unlink", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  group.add(timer);
+  assert.throws(() => group.clearTimers(null), /clearTimers\(\) options must be an object such as \{ unlink: true \}/);
+  assert.throws(() => group.clearTimers("unlink"), /options must be an object/);
+  assert.throws(() => group.clearTimers([]), /options must be an object/);
+  assert.throws(() => group.clearTimers({ unlinked: true }), /clearTimers\(\) got an unknown option: unlinked \(did you mean unlink\?\)/);
+  assert.throws(() => group.clearTimers({ unLink: true }), /unknown option: unLink \(did you mean unlink\?\)/);
+  assert.throws(() => group.clearTimers({ unlnk: true }), /unknown option: unlnk \(did you mean unlink\?\)/);
+  assert.throws(() => group.clearTimers({ force: true }), (error) => /unknown option: force$/.test(error.message));
+  assert.throws(() => group.clearTimers(true), /clearTimers\(\) takes an options object: pass \{ unlink: true \}, not true/);
+  assert.throws(() => group.clearTimers(false), /pass \{ unlink: false \}, not false/);
+  assert.throws(() => group.clearTimers({ unlink: 1 }), /clearTimers\(\) option unlink must be true or false/);
+  assert.equal(timer.status, "running", "a rejected call clears nothing");
+
+  assert.equal(group.clearTimers({}), 1);
+  timer.restart();
+  assert.equal(group.clearTimers({ unlink: false }), 1);
+  timer.restart();
+  assert.equal(group.has(timer), true);
+  timer.clear();
+});
+
+test("an interval can clear its own group's timers from inside its tick", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  let ticks = 0;
+  let cleared = null;
+  const other = new ctx.SuperTimeout(() => {}, 500);
+  const iv = new ctx.SuperInterval(() => {
+    ticks += 1;
+    cleared = group.clearTimers();
+  }, 100);
+  group.add(other);
+  group.add(iv);
+  tickPeriods(t, 100, 3);
+  assert.equal(ticks, 1);
+  assert.equal(cleared, 2);
+  assert.equal(iv.status, "cleared");
+  assert.equal(other.status, "cleared");
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+});
+
+test("resume() points out a likely typo or a bare boolean in its options", (t) => {
+  const ctx = loadLibrary(t);
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  assert.throws(() => timer.resume(true), /resume\(\) takes an options object: pass \{ ignoreGlobalPause: true \}, not true/);
+  assert.throws(() => timer.resume({ ignoreGlobalPaused: true }), /unknown option: ignoreGlobalPaused \(did you mean ignoreGlobalPause\?\)/);
+  assert.throws(() => timer.resume({ ignoreglobalpause: true }), /did you mean ignoreGlobalPause\?/);
+  assert.throws(() => timer.resume({ extra: 1 }), (error) => /unknown option: extra$/.test(error.message));
+  timer.clear();
+});
+
+test("an option is read once, so a getter cannot pass the check with one value and act with another", (t) => {
+  const ctx = loadLibrary(t);
+  const group = new ctx.SuperTimerGroup("g");
+  const timer = new ctx.SuperTimeout(() => {}, 100);
+  group.add(timer);
+  let reads = 0;
+  const options = {
+    get unlink() {
+      reads += 1;
+      return reads === 1 ? true : "surprise";
+    },
+  };
+  assert.equal(group.clearTimers(options), 1);
+  assert.equal(reads, 1);
+  group.pause();
+  timer.restart();
+  assert.equal(timer.status, "running", "unlink: true was used");
+  timer.clear();
 });

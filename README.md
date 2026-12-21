@@ -3,7 +3,7 @@ Ever wished you could pause and resume all the timers in your app?
 
 With this JavaScript library, you can replace selected `setTimeout`s and `setInterval`s with `SuperTimeout`s and `SuperIntervals`, then pause or resume those timers together.
 
-It pauses only its own timers, not the whole page: CSS animations, audio and video, `requestAnimationFrame` loops, regular `setTimeout`s and `setInterval`s, and network requests keep running unless your code pauses them too (see the tips at the end of [Warning](#warning)).
+It pauses only its own timers, not the whole page: CSS animations, audio and video, `requestAnimationFrame` loops, regular `setTimeout`s and `setInterval`s, and network requests keep running unless your code pauses them too. To make them follow your timers, wrap them as [pausables](#pausables) (see also the tips at the end of [Warning](#warning)).
 
 > **Version note:** This README describes version 2.0.0, which is still in development. See [Installation](#installation) for how to load it, and [Upgrading from 1.0](#upgrading-from-10) if your code was written for 1.0.
 
@@ -72,9 +72,9 @@ If one timer must keep running while everything else is paused, say so explicitl
 pauseAllSuperTimers();
 countdown.resume({ ignoreGlobalPause: true }); // runs through this global pause only
 ```
-This also releases the timer's own pause. The exception lasts until the current global pause ends, even if the timer is paused, resumed, or restarted in between; the next `pauseAllSuperTimers()` holds it again. Without a global pause, `resume({ ignoreGlobalPause: true })` is just `resume()`. Any other option, or a value other than `true` or `false`, throws an error.
+This also releases the timer's own pause. The exception lasts until the current global pause ends, even if the timer is paused, resumed, or restarted in between; the next `pauseAllSuperTimers()` holds it again. Without a global pause, `resume({ ignoreGlobalPause: true })` is just `resume()`. Any other option, or a value other than `true` or `false`, throws an error, and the message points out a likely typo or a bare `true` passed instead of `{ ignoreGlobalPause: true }`.
 
-To see what is holding a timer, call `.getPausedBy()`. It returns a frozen snapshot such as `{ self: false, global: true, groups: [] }`: `self` for the timer's own `.pause()`, `global` for the global pause, and `groups` (always empty for now; reserved for timer groups). Each call returns a new snapshot, and changing it is not possible. Idle, completed, and cleared timers report nothing holding them.
+To see what is holding a timer, call `.getPausedBy()`. It returns a frozen snapshot such as `{ self: false, global: true, groups: [] }`: `self` for the timer's own `.pause()`, `global` for the global pause, and `groups` for the names of the [groups](#timer-groups) holding it, in the order the timer joined them (an unnamed group shows as `null`). Each call returns a new snapshot, and changing it is not possible. Idle, completed, and cleared timers report nothing holding them.
 
 ### Creating a timer that waits
 A timer made with `new` starts at once. To set one up now and start it later, use `createStopped`, which takes the same arguments:
@@ -83,7 +83,52 @@ const hintTimer = SuperTimeout.createStopped(showHint, 5000, "lesson 3");
 // ...later, for example when the user taps Start:
 hintTimer.start();
 ```
-`SuperInterval.createStopped()` works the same way. Until `.start()` is called, the timer's `status` is `"idle"`, and `pauseAllSuperTimers()` and `resumeAllSuperTimers()` leave it alone. `.pause()` and `.resume()` do nothing to it either. `.restart()` also starts it, and `.clear()` cancels it. If it starts during a global pause, it starts paused.
+`SuperInterval.createStopped()` works the same way. Until `.start()` is called, the timer's `status` is `"idle"`, and `pauseAllSuperTimers()` and `resumeAllSuperTimers()` leave it alone. `.pause()` and `.resume()` do nothing to it either. `.restart()` also starts it, and `.clear()` cancels it. If it starts during a global pause, or while one of its groups is paused, it starts paused.
+
+### Timer groups
+A group pauses and resumes a set of timers without touching the others, for example the timers of one lesson or one screen:
+```
+const lessonTimers = new SuperTimerGroup("lesson");
+lessonTimers.add(new SuperTimeout(showHint, 5000));
+lessonTimers.add(new SuperInterval(updateProgress, 1000));
+
+lessonTimers.pause();   // only the lesson's timers stop
+lessonTimers.resume();
+```
+A group's pause is one more separate pause, like a timer's own `.pause()` and the global pause. A timer runs only when nothing holds it, so `lessonTimers.resume()` does not run a timer that `pauseAllSuperTimers()` or its own `.pause()` still holds. `.resume({ ignoreGlobalPause: true })` does not escape a group's pause either.
+* `.add(timer)` works on running timers too. Adding a timer to a paused group pauses it at once, and `.remove(timer)` releases that pause. A timer can belong to several groups.
+* A completed or cleared timer leaves the group's count but stays linked to the group, and `.restart()` brings it back. A timer restarted while its group is paused starts paused. `.remove(timer)` removes the link, so `.restart()` no longer brings it back.
+* An idle timer (made with `createStopped`) added to a paused group stays idle. If `.start()` is called while the group is still paused, the timer starts paused, with its full delay left.
+* `.has(item)` and `.size` count only timers that are running or paused, plus [pausables](#pausables). So `.has(timer)` can be `false` for a completed or cleared timer while `.remove(timer)` returns `true`, because it still removes the link.
+* `.add()` and `.remove()` return `true` if they changed what is in the group and `false` if not. `.pause()` and `.resume()` return `true` if they changed the group's pause. `.isPaused` tells whether the group is paused.
+* The name is optional and read-only. Without one, or with `null`, the group's `name` is `null`; otherwise it must be a string. Names need not be unique: `.getPausedBy()` shows them for reading, and `group.has(timer)` tells exactly whether a timer is in that group.
+* A group cannot contain another group, so `.add(group)` throws an error.
+
+To cancel all of a group's timers at once, call `.clearTimers()`. It calls `.clear()` on each timer in the group that has not finished, including idle timers that were never started, and returns how many it cleared. It does not touch [pausables](#pausables), and a paused group stays paused.
+```
+lessonTimers.clearTimers();                   // the timers stay in the group: .restart() brings one back
+lessonTimers.clearTimers({ unlink: true });   // the timers also leave the group
+```
+`{ unlink: true }` reaches only the timers it clears. Timers that had already completed or been cleared stay in the group; use `.remove(timer)` for those. Any other option, or a value other than `true` or `false`, throws an error, and the message points out a likely typo such as `{ unLink: true }`.
+
+### Pausables
+Things other than timers can pause along with them: any object with `pause()` and `resume()` methods, such as a game loop or a wrapper around a video. SuperTimeout calls those methods for you:
+```
+const gameLoop = {
+  running: true,
+  pause() { this.running = false; },
+  resume() { this.running = true; },
+};
+addSuperPausable(gameLoop);  // follows pauseAllSuperTimers() and resumeAllSuperTimers()
+lessonTimers.add(gameLoop);  // also follows the lesson group's pause
+```
+* `addSuperPausable(item)` makes the object follow the global pause, and `removeSuperPausable(item)` stops that. `group.add(item)` and `group.remove(item)` do the same for a group. Each returns `true` if it changed something and `false` if not. An object stays registered until you remove it.
+* The global pause holds only objects added with `addSuperPausable()`. An object that belongs only to groups follows only those groups.
+* The object's `pause()` is called when the first pause holds it, and `resume()` only when the last one lets go, so it never gets two `pause()` calls in a row. Adding it with `addSuperPausable()` during a global pause, or with `group.add()` to a paused group, calls `pause()` at once, and removing it from the last pause that holds it calls `resume()`.
+* `addSuperPausable()` and `removeSuperPausable()` throw an error for timers, which already follow the global pause, and for groups.
+* `getActiveSuperTimerCount()` does not count pausables, but a group's `.size` does.
+
+If an object's `pause()` or `resume()` throws, SuperTimeout first records the change, then still pauses or resumes all the other timers and objects, and then throws that error. If several throw, it throws one `AggregateError` that holds them all. After a throw, SuperTimeout's own records are correct, but the object that threw may be left half paused or half resumed. A `.add()` or `addSuperPausable()` that throws has still added the object.
 ## Methods
 Call `.start()`, `.pause()`, `.resume()`, `.clear()`, `.restart()`, or `.getPausedBy()` on either timer type.
 
@@ -149,7 +194,7 @@ oneParticularTimer?.clear(); // does nothing instead of throwing
 
 `?.` cannot help with a variable that was never declared (no `let`, `const`, or `var` anywhere); that still throws a `ReferenceError`. Browsers released before 2020 (before Chrome 80 or Firefox 74) do not understand `?.`. For those, write `if (oneParticularTimer) { oneParticularTimer.clear(); }` instead.
 
-To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`.
+To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`. Wrapped as [pausables](#pausables), they follow `pauseAllSuperTimers()` and your groups.
 ## Installation
 Get `supertimeout.js`, host it with your own files, and include it in your HTML like,
 ```
@@ -180,7 +225,7 @@ Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and
 | `pauseAllSuperTimers()` paused only the timers that existed at that moment | The global pause lasts until `resumeAllSuperTimers()`. Timers created, started, or restarted during it start paused. |
 | `SuperInterval` ran on the browser's `setInterval`, so its timing after a late tick differed between browsers | It keeps its own schedule, the same everywhere (see [How `SuperInterval` keeps time](#how-superinterval-keeps-time)). |
 
-New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), `createStopped()` and `.start()`, `.getPausedBy()`, and extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`). 1.0 silently ignored extra arguments.
+New in 2.0: `resumeAllSuperTimers()`, `getActiveSuperTimerCount()`, the `status` property (see [Properties](#properties)), `createStopped()` and `.start()`, `.getPausedBy()`, [timer groups](#timer-groups) and [pausables](#pausables) (`SuperTimerGroup`, `addSuperPausable()`, `removeSuperPausable()`), and extra callback arguments (`new SuperTimeout(callback, delay, arg1, arg2)`). 1.0 silently ignored extra arguments.
 ## Developers
 You may use or fork this repository under the terms stated in [LICENSE](./LICENSE) (Community Source-Available License: free for individuals, schools/non-profits, and organizations with fewer than 10 people; larger organizations require a separate license).
 ## History
