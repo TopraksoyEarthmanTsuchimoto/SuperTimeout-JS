@@ -230,7 +230,7 @@ const cssElement = (names, states) => ({ style: { animationName: names, animatio
 
 test("the add-on adds one frozen global, and loads where there is no page", () => {
   const { ctx } = loadPage({ core: false });
-  assert.deepEqual(Object.keys(ctx.SuperTimeoutExtras), ["AllMediaAndAnimationsPausable", "MediaPausable", "AudioContextPausable"]);
+  assert.deepEqual(Object.keys(ctx.SuperTimeoutExtras), ["AllMediaAndAnimationsPausable", "MediaPausable", "AudioContextPausable", "FrameLoop"]);
   assert.ok(Object.isFrozen(ctx.SuperTimeoutExtras));
 
   const empty = vm.createContext({});
@@ -1040,4 +1040,311 @@ test("a pausable added during a pause pauses its item at once, and removing it r
   assert.equal(element.paused, true);
   ctx.unsubscribeFromPauseAllSuperTimers(pausable);
   assert.equal(element.paused, false);
+});
+
+// A page whose frames the test runs: frame(ms) moves the clock, then runs the requested callbacks
+// as a browser runs one animation frame.
+function loadFrames({ order = [coreSource, extrasSource], core } = {}) {
+  const clock = { now: 1000 };
+  const requests = new Map();
+  const warnings = [];
+  let lastId = 0;
+  const ctx = {
+    console: { warn: (message) => warnings.push(message) },
+    performance: { now: () => clock.now },
+    setTimeout: () => 0,
+    clearTimeout() {},
+    requestAnimationFrame(fn) {
+      lastId += 1;
+      requests.set(lastId, fn);
+      return lastId;
+    },
+    cancelAnimationFrame: (id) => requests.delete(id),
+  };
+  vm.createContext(ctx);
+  for (const source of core === undefined ? order : [core, extrasSource]) {
+    vm.runInContext(source, ctx);
+  }
+  return {
+    ctx,
+    clock,
+    requests,
+    warnings,
+    FrameLoop: ctx.SuperTimeoutExtras.FrameLoop,
+    frame(ms = 16) {
+      clock.now += ms;
+      for (const id of [...requests.keys()]) {
+        const fn = requests.get(id);
+        if (fn) {
+          requests.delete(id);
+          fn(clock.now);
+        }
+      }
+    },
+  };
+}
+
+test("FrameLoop calls back on every frame, with this as the loop, frame.delta, and frame.runTime", () => {
+  const { ctx, requests, FrameLoop, frame } = loadFrames();
+  const calls = [];
+  const loop = new FrameLoop(function (...args) {
+    calls.push({ self: this, args });
+  });
+  assert.equal(calls.length, 0); // never during new
+  assert.equal(requests.size, 1);
+  frame(5);
+  frame(16);
+  frame(17);
+  assert.deepEqual(calls.map(({ args }) => [args.length, args[0].delta, args[0].runTime]), [[1, 0, 0], [1, 16, 16], [1, 17, 33]]);
+  assert.ok(calls.every(({ self }) => self === loop));
+  assert.notEqual(calls[0].args[0], calls[1].args[0]); // a new object each time
+  assert.deepEqual(Object.keys(calls[0].args[0]), ["delta", "runTime"]);
+
+  assert.ok(loop instanceof FrameLoop);
+  assert.equal(loop.status, "running");
+  assert.deepEqual([loop.delay, loop.remainingTime], [undefined, undefined]);
+  assert.equal(ctx.getActiveSuperTimerCount(), 1);
+  loop.clear();
+  assert.equal(requests.size, 0);
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+});
+
+test("FrameLoop caps frame.delta at maxDelta, and frame.runTime adds up the capped deltas", () => {
+  for (const [options, expected] of [
+    [undefined, [0, 100, 100, 16]],
+    [{}, [0, 100, 100, 16]],
+    [{ maxDelta: 50 }, [0, 50, 50, 16]],
+    [{ maxDelta: 0.5 }, [0, 0.5, 0.5, 0.5]],
+    [{ maxDelta: Infinity }, [0, 100, 5000, 16]],
+  ]) {
+    const { FrameLoop, frame } = loadFrames();
+    const frames = [];
+    const loop = new FrameLoop((info) => frames.push(info), options);
+    [16, 100, 5000, 16].forEach((ms) => frame(ms));
+    assert.deepEqual(frames.map(({ delta }) => delta), expected);
+    assert.equal(frames[3].runTime, expected.reduce((sum, delta) => sum + delta, 0));
+    loop.clear();
+  }
+});
+
+test("FrameLoop leaves every pause out of its times, and runTime goes on after a resume", () => {
+  const { ctx, clock, requests, FrameLoop, frame } = loadFrames();
+  const group = new ctx.SuperTimerGroup("enemies");
+  const frames = [];
+  const loop = new FrameLoop((info) => frames.push([info.delta, info.runTime]));
+  group.add(loop);
+  frame();
+  frame(20);
+  for (const [hold, release] of [
+    [() => loop.pause(), () => loop.resume()],
+    [() => ctx.pauseAllSuperTimers(), () => ctx.resumeAllSuperTimers()],
+    [() => group.pause(), () => group.resume()],
+  ]) {
+    clock.now += 6;
+    hold();
+    assert.equal(loop.status, "paused");
+    assert.equal(requests.size, 0);
+    frame(60000);
+    release();
+    frame(4);
+  }
+  assert.deepEqual(frames, [[0, 0], [20, 20], [10, 30], [10, 40], [10, 50]]);
+  loop.clear();
+});
+
+test("start() and restart() begin FrameLoop's times again, and leave earlier frames as they were", () => {
+  const { ctx, requests, FrameLoop, frame } = loadFrames();
+  const frames = [];
+  let restartNow = false;
+  const loop = FrameLoop.createStopped(function (info) {
+    if (restartNow) {
+      restartNow = false;
+      this.restart();
+    }
+    frames.push(info);
+  });
+  const times = () => frames.map(({ delta, runTime }) => [delta, runTime]);
+  assert.equal(loop.status, "idle");
+  assert.equal(requests.size, 0);
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+  assert.equal(loop.start(), true);
+  assert.equal(frames.length, 0);
+  frame();
+  frame();
+  restartNow = true;
+  frame();
+  assert.equal(requests.size, 1);
+  frame();
+  frame();
+  assert.deepEqual(times(), [[0, 0], [16, 16], [16, 32], [0, 0], [16, 16]]);
+
+  loop.clear();
+  loop.restart();
+  frame();
+  assert.deepEqual(times().at(-1), [0, 0]);
+  loop.clear();
+});
+
+test("two FrameLoops keep their own times and settings", () => {
+  const { FrameLoop, frame } = loadFrames();
+  const seen = { a: null, b: null };
+  const a = new FrameLoop((info) => (seen.a = info), { maxDelta: 10 });
+  frame();
+  frame();
+  const b = new FrameLoop((info) => (seen.b = info));
+  frame();
+  frame();
+  assert.deepEqual([seen.a.runTime, seen.b.runTime], [30, 16]);
+  a.clear();
+  b.clear();
+});
+
+test("a throwing FrameLoop callback stops only that frame", () => {
+  const { requests, FrameLoop, frame } = loadFrames();
+  let calls = 0;
+  const loop = new FrameLoop(() => {
+    calls += 1;
+    if (calls === 1) {
+      throw new Error("from the callback");
+    }
+  });
+  assert.throws(() => frame(), /from the callback/);
+  assert.equal(loop.status, "running");
+  assert.equal(requests.size, 1);
+  frame();
+  assert.equal(calls, 2);
+  loop.clear();
+});
+
+test("FrameLoop follows the rules for all super timers", () => {
+  const { ctx, warnings, requests, FrameLoop, frame } = loadFrames();
+  let calls = 0;
+  ctx.pauseAllSuperTimers();
+  const loop = new FrameLoop(() => (calls += 1));
+  assert.equal(loop.status, "paused");
+  assert.deepEqual(loop.getPausedBy().global, true);
+  frame();
+  assert.equal(calls, 0);
+  loop.resume({ ignoreGlobalPause: true });
+  frame();
+  assert.equal(calls, 1);
+  ctx.resumeAllSuperTimers();
+  assert.equal(requests.size, 1);
+
+  assert.throws(() => ctx.subscribeToPauseAllSuperTimers(loop), /does not accept a timer/);
+  assert.equal(loop.start(), false);
+  assert.match(warnings[0], /^FrameLoop\.start\(\) was ignored: .* Use FrameLoop\.createStopped\(\)/);
+
+  const group = new ctx.SuperTimerGroup();
+  group.add(loop);
+  assert.equal(group.clearTimers(), 1);
+  assert.equal(loop.status, "cleared");
+});
+
+test("FrameLoop checks its callback and options, and a failed call does not stop the next loop", () => {
+  const { FrameLoop } = loadFrames();
+  const callback = () => {};
+  for (const make of [(...args) => new FrameLoop(...args), (...args) => FrameLoop.createStopped(...args)]) {
+    assert.throws(() => make(), /FrameLoop needs a callback function/);
+    assert.throws(() => make({}), /FrameLoop needs a callback function/);
+    assert.throws(() => make(callback, 50), /FrameLoop options must be an object such as \{ maxDelta: 50 \}/);
+    assert.throws(() => make(callback, null), /options must be an object/);
+    assert.throws(() => make(callback, { maxdelta: 50 }), /unknown option: maxdelta \(did you mean maxDelta\?\)/);
+    assert.throws(() => make(callback, { fps: 50 }), /unknown option: fps$/);
+    for (const maxDelta of [0, -1, NaN, -Infinity, "50", undefined, null]) {
+      assert.throws(() => make(callback, { maxDelta }), /maxDelta must be a positive number of milliseconds, or Infinity/);
+    }
+  }
+  const loop = new FrameLoop(callback);
+  assert.equal(loop.status, "running");
+  loop.clear();
+});
+
+test("FrameLoop.createStopped works off its class, for subclasses, and with an option getter that makes loops", () => {
+  const { FrameLoop, frame } = loadFrames();
+  const { createStopped } = FrameLoop;
+  const plain = createStopped(() => {});
+  assert.equal(plain.status, "idle");
+  assert.ok(plain instanceof FrameLoop);
+
+  class GameLoop extends FrameLoop {
+    ticks = 0;
+    constructor(options) {
+      super(() => (this.ticks += 1), options);
+    }
+  }
+  const game = new GameLoop();
+  frame();
+  frame();
+  assert.equal(game.ticks, 2);
+  assert.ok(game instanceof GameLoop && game instanceof FrameLoop);
+  assert.ok(GameLoop.createStopped(undefined) instanceof GameLoop);
+
+  let inner;
+  const outer = FrameLoop.createStopped(() => {}, {
+    get maxDelta() {
+      inner = new FrameLoop(() => {});
+      return 50;
+    },
+  });
+  assert.deepEqual([outer.status, inner.status], ["idle", "running"]);
+  game.clear();
+  inner.clear();
+});
+
+test("FrameLoop finds the core whichever file loads first, and says clearly when it cannot", () => {
+  const { FrameLoop, frame } = loadFrames({ order: [extrasSource, coreSource] });
+  let calls = 0;
+  const loop = new FrameLoop(() => (calls += 1));
+  frame();
+  assert.equal(calls, 1);
+  loop.clear();
+
+  // Not loaded yet: the next try, after it has loaded, works.
+  const late = loadFrames({ order: [extrasSource] });
+  assert.throws(() => new late.FrameLoop(() => {}), /FrameLoop needs supertimeout\.js, which is not loaded/);
+  vm.runInContext(coreSource, late.ctx);
+  assert.equal(new late.FrameLoop(() => {}).status, "running");
+
+  // A 2.0.0 core has no hook, and a later one may have a different hook.
+  const marker = "{ value: Object.freeze({ version: VERSION, internals }) }";
+  assert.ok(coreSource.includes(marker));
+  for (const other of [
+    '{ value: Object.freeze({ version: "2.0.0" }) }',
+    '{ value: Object.freeze({ version: "2.0.0", internals: { ...internals, revision: 2 } }) }',
+  ]) {
+    const old = loadFrames({ core: coreSource.replace(marker, () => other) });
+    assert.throws(() => new old.FrameLoop(() => {}), /FrameLoop .* does not work with supertimeout\.js 2\.0\.0; load the same version of both files/);
+    assert.equal(old.ctx.getActiveSuperTimerCount(), 0);
+  }
+});
+
+test("FrameLoop names the browser function that is missing", () => {
+  for (const name of ["requestAnimationFrame", "cancelAnimationFrame"]) {
+    const { ctx, FrameLoop } = loadFrames();
+    delete ctx[name];
+    assert.throws(() => new FrameLoop(() => {}), new RegExp("FrameLoop needs " + name + "\\(\\), which does not exist here"));
+  }
+});
+
+test("where requestAnimationFrame exists but fails, FrameLoop says so and leaves no broken timer behind", () => {
+  // Chrome does this in a worker that another worker started.
+  const { ctx, FrameLoop, frame } = loadFrames();
+  const request = ctx.requestAnimationFrame;
+  ctx.requestAnimationFrame = () => {
+    throw new Error("not supported in this Worker");
+  };
+  for (const make of [() => new FrameLoop(() => {}), () => FrameLoop.createStopped(() => {})]) {
+    assert.throws(make, /FrameLoop needs requestAnimationFrame\(\), which does not work here: not supported in this Worker/);
+  }
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+  ctx.pauseAllSuperTimers();
+  ctx.resumeAllSuperTimers(); // must not start a broken loop
+
+  ctx.requestAnimationFrame = request;
+  let calls = 0;
+  const loop = new FrameLoop(() => (calls += 1));
+  frame();
+  assert.equal(calls, 1);
+  loop.clear();
 });

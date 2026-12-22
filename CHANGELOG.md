@@ -8,12 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - `subscribeToPauseAllSuperTimers(item)` and `unsubscribeFromPauseAllSuperTimers(item)`: clearer names for `addSuperPausable()` and `removeSuperPausable()`. The object stays independent; it is only told when everything pauses and resumes. The old names keep working as aliases.
-- `supertimeout-extras.js`, an optional browser add-on with one global, `SuperTimeoutExtras`. So far it has three pausables, for `subscribeToPauseAllSuperTimers()` or `group.add()`:
+- `supertimeout-extras.js`, an optional browser add-on with one global, `SuperTimeoutExtras`. It has three pausables, for `subscribeToPauseAllSuperTimers()` or `group.add()`:
   - `AllMediaAndAnimationsPausable` finds and pauses the page's playing audio and video, CSS animations and transitions, `element.animate()` animations, and SVG animations.
   - `MediaPausable` pauses one audio or video element, in the page or not.
   - `AudioContextPausable` pauses one `AudioContext`.
 
   They resume only what they paused, and leave alone what the app changed meanwhile. The `onResumeRefused` option tells the app when the browser refuses to resume something.
+- **Experimental:** `SuperTimeoutExtras.FrameLoop`, a `requestAnimationFrame` loop that is a real super timer: it follows `pauseAllSuperTimers()`, groups, and its own `pause()`, on a page or in a dedicated Web Worker. Its callback gets `frame.delta` and `frame.runTime`, in milliseconds without any paused time. `frame.delta` is at most 100 ms unless the `maxDelta` option says otherwise. Its names and behavior may change in a minor release (2.x), as an exception to semantic versioning.
 - An internal hook on the library's hidden load marker, for the `supertimeout-extras.js` add-on. It lets the add-on build a timer without a delay (its frame loop) that follows every pause and group like the other timers. It is not a public API and can change in any release. Existing timers behave as in 2.0.0.
 
 ## [2.0.0] - 2026-12-22

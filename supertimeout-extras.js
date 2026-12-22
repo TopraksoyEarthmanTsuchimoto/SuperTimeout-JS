@@ -33,14 +33,14 @@
     return row[b.length] <= 2;
   }
 
+  // Reads the one option that a class takes, or returns undefined when it is not given.
   // Strict, so a mistyped option throws instead of being ignored.
-  function readRefusalCallback(options, caller) {
-    const name = "onResumeRefused";
+  function readOption(options, caller, { name, example, isValid, rule }) {
     if (options === undefined) {
-      return null;
+      return undefined;
     }
     if (typeof options !== "object" || options === null || Array.isArray(options)) {
-      throw new Error(caller + " options must be an object such as { " + name + ": showTapToContinue }");
+      throw new Error(caller + " options must be an object such as { " + name + ": " + example + " }");
     }
     for (const key of Object.keys(options)) {
       if (key !== name) {
@@ -49,13 +49,23 @@
       }
     }
     if (!(name in options)) {
-      return null;
+      return undefined;
     }
-    const callback = options[name];
-    if (typeof callback !== "function") {
-      throw new Error(caller + " option " + name + " must be a function");
+    const value = options[name];
+    if (!isValid(value)) {
+      throw new Error(caller + " option " + name + " must be " + rule);
     }
-    return callback;
+    return value;
+  }
+
+  function readRefusalCallback(options, caller) {
+    const callback = readOption(options, caller, {
+      name: "onResumeRefused",
+      example: "showTapToContinue",
+      isValid: (value) => typeof value === "function",
+      rule: "a function",
+    });
+    return callback === undefined ? null : callback;
   }
 
   function requirePage(caller) {
@@ -377,10 +387,98 @@
     }
   }
 
+  // FrameLoop is a real super timer, built through the internal hook on the core's load marker.
+  // The core is looked up when the first loop is created, so the two files can load in any order.
+  const CORE_HOOK_REVISION = 1;
+  const DEFAULT_MAX_DELTA_MS = 100;
+  let core = null;
+
+  function getCore() {
+    if (core === null) {
+      const marker = global[Symbol.for("SuperTimeout-JS")];
+      if (marker === undefined) {
+        throw new Error("FrameLoop needs supertimeout.js, which is not loaded");
+      }
+      if (marker.internals === undefined || marker.internals.revision !== CORE_HOOK_REVISION) {
+        throw new Error("FrameLoop " + VERSION + " does not work with supertimeout.js " + marker.version +
+          "; load the same version of both files");
+      }
+      core = marker.internals;
+      core.adopt(FrameLoop);
+    }
+    return core;
+  }
+
+  let framesWork = false;
+
+  function requireFrames() {
+    for (const name of ["requestAnimationFrame", "cancelAnimationFrame"]) {
+      if (typeof global[name] !== "function") {
+        throw new Error("FrameLoop needs " + name + "(), which does not exist here");
+      }
+    }
+    if (!framesWork) {
+      // In a worker started by another worker, Chrome has the function, but it throws.
+      try {
+        global.cancelAnimationFrame(global.requestAnimationFrame(() => {}));
+      } catch (error) {
+        throw new Error("FrameLoop needs requestAnimationFrame(), which does not work here: " + error.message);
+      }
+      framesWork = true;
+    }
+  }
+
+  // Set only while createStopped() runs the constructor; the constructor consumes it first.
+  let nextStartsStopped = false;
+
+  // Experimental. Calls callback(frame) on every animation frame, on a page or in a dedicated Web Worker.
+  // Its pause(), resume(), start(), restart(), clear(), status, and the rest come from the core.
+  class FrameLoop {
+    // Falls back to FrameLoop when called without its class, e.g. after destructuring.
+    static createStopped(callback, options) {
+      nextStartsStopped = true;
+      try {
+        return new (typeof this === "function" ? this : FrameLoop)(callback, options);
+      } finally {
+        nextStartsStopped = false;
+      }
+    }
+
+    constructor(callback, options) {
+      const stopped = nextStartsStopped;
+      nextStartsStopped = false;
+      if (typeof callback !== "function") {
+        throw new Error("FrameLoop needs a callback function");
+      }
+      const maxDeltaOption = readOption(options, "FrameLoop", {
+        name: "maxDelta",
+        example: "50",
+        isValid: (value) => typeof value === "number" && value > 0,
+        rule: "a positive number of milliseconds, or Infinity",
+      });
+      const maxDelta = maxDeltaOption === undefined ? DEFAULT_MAX_DELTA_MS : maxDeltaOption;
+      requireFrames();
+
+      let runTime = 0;
+      return getCore().createTimer(new.target, callback, {
+        name: "FrameLoop",
+        request: (tick) => global.requestAnimationFrame(tick),
+        cancel: (id) => global.cancelAnimationFrame(id),
+        // runningMs leaves out every pause, and is null on the first frame after a start.
+        argument(runningMs) {
+          const delta = runningMs === null ? 0 : Math.min(runningMs, maxDelta);
+          runTime = runningMs === null ? 0 : runTime + delta;
+          return { delta, runTime };
+        },
+      }, stopped);
+    }
+  }
+
   global.SuperTimeoutExtras = Object.freeze({
     AllMediaAndAnimationsPausable,
     MediaPausable,
     AudioContextPausable,
+    FrameLoop,
   });
   Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION }) });
 })(globalThis);
