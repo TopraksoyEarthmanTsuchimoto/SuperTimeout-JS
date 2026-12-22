@@ -510,7 +510,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - **Order:** the optional browser add-on is built first, and the npm package comes after it. This reverses the order in “Pause only our own timers; freezing more comes through DOM-free pausables, then an optional add-on”.
   - **Never aggressive.** The add-on never replaces or patches browser built-ins (`requestAnimationFrame`, `HTMLMediaElement.prototype.play`, the `AudioContext` constructor, and so on). The aim is the most graceful behavior: feature-rich without entering the risk zone.
   - **The page scan and the adapters are pausables** that the caller adds with `addSuperPausable()` or `group.add()`. They never hook into the core by themselves and do not need the core loaded. (Whether the frame loop follows the global pause by itself, as `SuperInterval` does, is one of the frame-loop questions.) *(Settled on 2026-12-22: it does; see “`FrameLoop` is a real super timer, through an internal core hook”.)*
-  - **Things it finds by itself (scanning):** media elements in the page (`querySelectorAll('audio, video')`), everything `document.getAnimations()` returns (CSS animations, CSS transitions, `element.animate()`), and the outermost inline `<svg>` elements, through `pauseAnimations()`. The test for this category: can every existing member be found without the caller passing it in?
+  - **Things it finds by itself (scanning):** media elements in the page (`querySelectorAll('audio, video')`), everything `document.getAnimations()` returns (CSS animations, CSS transitions, `element.animate()`), and the outermost inline `<svg>` elements, through `pauseAnimations()` *(every inline `<svg>` since 2026-12-22; see “Add-on: seven rules settled by measuring real browsers”)*. The test for this category: can every existing member be found without the caller passing it in?
   - **Things it can pause only when handed them:** ready-made adapters for standard browser types: any media element, in the page or not (for example `new Audio()`), and any `AudioContext`.
   - **A pausable frame loop** (a `requestAnimationFrame` loop that leaves paused time out of its frame timing) is part of this add-on, because handling games is a primary goal. Its own details are still open. *(Settled on 2026-12-22 in the six `FrameLoop` entries below.)*
   - **Not in this add-on:**
@@ -531,6 +531,8 @@ Record each accepted choice here so later work does not re-litigate it.
 
 ### 2026-12-21 — Add-on: resume only what it paused, and let go of anything touched
 
+*(Refined on 2026-12-22: see “Add-on: seven rules settled by measuring real browsers”.)*
+
 - **Choice:**
   - **Principle:** the add-on resumes only what it paused itself, and only while the item still looks as the add-on left it, with no visible sign of an outside change. If the app, the user, or the browser changes something during a hold, the add-on lets go of it and neither fights nor undoes the change. It cannot detect every change; the README states that limit.
   - **Media:** pause only if playing (`!el.paused`). During a hold, let go on `play` (only if the element is actually playing at that moment, so a late event is ignored), `emptied`, or `loadstart`. Resume only if still paused and not touched. A scanned element no longer in the page is skipped.
@@ -547,6 +549,8 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:** To verify (see “Add-on testing”): whether removing a media element pauses it; nested `<svg>` and `pauseAnimations()`; the order of a quick `suspend()` then `resume()`.
 
 ### 2026-12-21 — Add-on: when the browser refuses to resume
+
+*(Refined on 2026-12-22: see “Add-on: seven rules settled by measuring real browsers”.)*
 
 - **Choice:**
   - **Always catch**, including errors thrown at once: `play()`, `AudioContext.resume()`, `Animation.play()` and `Animation.pause()` are all guarded.
@@ -568,6 +572,8 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Consequence:** The Node tests cover outdated results settling after a later hold, errors thrown at once, and callback errors that must not become stray promise errors.
 
 ### 2026-12-21 — Add-on: CSS animations are paused with the Animation API
+
+*(Refined on 2026-12-22: see “Add-on: seven rules settled by measuring real browsers”.)*
 
 - **Choice:**
   - The add-on pauses and resumes every scanned animation with `Animation.pause()` / `play()`. It never writes inline `animation-play-state` and never calls `cancel()`.
@@ -602,7 +608,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** Script-tag use will stay important and recognition matters a lot, so the one global names the library. Inside it, names say plainly what they cover.
 - **Consequence:**
   - The add-on gets its own `supertimeout-extras.d.ts` with DOM types; the core's types stay DOM-free. Once packaging is approved, the types cover both the namespace and the named exports.
-  - The add-on's load behavior when it is loaded twice is decided when it is built.
+  - The add-on's load behavior when it is loaded twice is decided when it is built. *(Decided on 2026-12-22: the first copy wins; see “Add-on: seven rules settled by measuring real browsers”.)*
 
 ### 2026-12-22 — Add-on testing: fakes in Node, current browsers, and the owner's Windows 7 PC and old Android phone
 
@@ -791,6 +797,34 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** The owner wanted a name that says the library only organizes: the media stays independent and can be paused without it. A subscriber is told when everything pauses and resumes, and can leave at any time. The name also contains `pauseAllSuperTimers`, the function it belongs to.
 - **Consequence:**
   - The detailed README keeps the old names until 2.1.0 is released, because it describes 2.0.0 and links that file.
+
+### 2026-12-22 — Add-on: seven rules settled by measuring real browsers
+
+- **Choice:**
+  1. **SVG: every inline `<svg>`, not only the outermost.** The scan goes through them in document order and skips any that already reads as paused.
+  2. **Late events from before the pause are ignored.**
+     - Media: `loadstart` is not used. `emptied` is ignored if the media was still loading when the pause began (`readyState` 0). A changed `src` or `srcObject` always means let go, and so does a reload seen at resume (`readyState` back to 0).
+     - Animations: `finish` and `cancel` count only if `playState` is no longer `"paused"`.
+  3. **CSS animations:** “cannot tell which value belongs to it, so leave it paused” applies only if the computed `animation-play-state` values changed during the pause. If nothing changed, the animation resumes.
+  4. **Media with a loading error does not count as playing**, although its `paused` stays `false`.
+  5. **When the add-on is loaded twice, the first copy wins**, with one console warning if the versions differ, like the core.
+  6. **A refused resume is told to every pausable that held the item during that pause**, even one that let go earlier. Each distinct `onResumeRefused` callback is called once.
+  7. **A late start of an `AudioContext` is taken as the add-on's own for one second.** When a new pause overtakes a resume, a context that starts running within that second is suspended again instead of let go. After it, a start is the app's. A resume counts as finished when the context's event says it runs, not when the promise settles, so its listener stays until then.
+- **Alternatives considered:**
+  - Keeping the logged rules as they were: each one failed in a measured case (see Why).
+  - Watching `currentSrc` for changed child `<source>` elements: it also changes for a track started just before the pause, which rule 2 must resume. The `readyState` check covers the case.
+  - Telling only the last pausable to let go about a refusal: an app that gave another one its callback would not hear of it.
+  - No time limit for rule 7: Chrome can leave an overtaken `resume()` promise pending for good, so the add-on would later fight a start the app asked for.
+- **Compatibility impact:** None known within the floor; every feature used is within it by MDN's data (checked 2026-12-22). Measured in headless Chrome 159, Edge 159, and Firefox 162 only. The floor browsers are checked at the second device visit.
+- **Why:**
+  - Rule 1: in Chrome and Edge, `pauseAnimations()` on the outer `<svg>` leaves a nested one moving, because it has a clock of its own. In Firefox they share one.
+  - Rule 2: after `src = …; play(); pause()` in one task, `emptied` and `loadstart` arrive during the pause. A track started just before a menu opened would have stayed silent. `animation.cancel(); animation.play()` just before a pause has the same effect with `cancel`.
+  - Rule 7: in Chrome and Firefox, an older `resume()` can take effect after a newer `suspend()` has reported success. Under random quick changes, sound played during a pause in 4 of 832 rounds before this rule and in none of 1,399 after it.
+  - Reviewed by Codex, which agreed with rules 1 to 6 and suspected the race behind rule 7 from the code.
+- **Consequence:**
+  - If the app starts an `AudioContext` itself within that second, the add-on suspends it until the pause ends.
+  - The app's own `pause()` on something the add-on already paused still gives no signal, so the add-on resumes it. The detailed README will state this limit, with the workaround of pausing again right after the resume.
+  - The tests cover each rule, with stand-ins that copy the measured order of events in Chrome and in Firefox.
 
 ---
 
