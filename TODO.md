@@ -12,9 +12,8 @@ Found by the document check on 2026-12-22. Take these up one at a time; nothing 
   - Done (2026-12-22): `CHANGELOG.md` (2.0.0) and “Upgrading from 1.0” in the detailed README say that the license has changed. By the owner's choice, they do not say what the earlier license was.
 - [x] **Say that a hosted copy needs the license with it**
   - Done (2026-12-22): both README files say to include `LICENSE`, and the four shipped files start with a copyright and license notice (see `DESIGN_AND_DECISIONS.md`, “Copies carry `LICENSE`, and the shipped files carry a copyright notice”).
-- [ ] **Old code comments that are not in `TRIMMED.md`**
-  - About 70 short comments removed from `supertimeout.js`, mostly from 1.0, were never archived there, as `AGENTS.md` asks. They are still in the Git history.
-  - Decide: archive them, or leave them to the Git history.
+- [x] **Old code comments that are not in `TRIMMED.md`**
+  - Done (2026-12-22): 90 comments from every earlier version of `supertimeout.js` are archived there, in the section “Older comments that were not archived when they were removed”. The earlier license lines and version numbers are left out on purpose.
 - [ ] **How `FrameLoop` finds the core in the npm package**
   - It belongs to packaging; see “Do not leak internals on `globalThis` in the module build” in section 3.
 
@@ -143,7 +142,7 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
 A script tag on GitHub Pages is not a product.
 
 - [x] **Choose a license and restore a `LICENSE` file**
-  - The header used to say “To be decided,” and there was no `LICENSE` file. Nobody could legally depend on this until it was settled.
+  - The license had to be settled before 2.0.0.
   - Done: Community Source-Available License (see `DESIGN_AND_DECISIONS.md`, 2026-12-20).
 
 - [ ] **Ship as a real package**
