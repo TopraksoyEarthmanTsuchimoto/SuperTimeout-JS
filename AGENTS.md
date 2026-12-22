@@ -28,6 +28,15 @@ Goal: raise this library to **commercial quality** (correct timers, versionable 
 
 ---
 
+## The two README files
+
+- **Keep `README.md` short.** It introduces the library to teenagers and to beginner and intermediate developers. Do not add details, edge cases, or reference material to it.
+- **Put details in `README_IF_YOU_NEED_ALL_THE_DETAILS.md`:** the full guide, the API reference, timing rules, limits, browser support, and upgrade notes.
+- When a feature is added or changed, document it in the detailed file. Change `README.md` only if a beginner needs to know it, and then in a line or two.
+- `README.md` always keeps two facts, that `supertimeout.js` pauses only super timers and that the license is source-available, not open source, and its link to the detailed file.
+
+---
+
 ## Git
 
 Never commit, push, or open a pull request unless TopraksoyEarthmanTsuchimoto explicitly asks in that chat.
