@@ -18,7 +18,7 @@ This file is for handing the timer-groups design discussion to another agent or 
 
 ## Background
 
-SuperTimeout-JS is a small JavaScript library (`supertimeout.js`) with pausable versions of `setTimeout` and `setInterval`. Version 2.0.0 is in development and **not released yet**. It is loaded with a `<script>` tag and puts its names on `globalThis`. ESM / npm packaging is planned but not decided.
+SuperTimeout-JS is a small JavaScript library (`supertimeout.js`) with pausable versions of `setTimeout` and `setInterval`. Version 2.0.0 is in development and **not released yet**. *(Released on 2026-12-22.)* It is loaded with a `<script>` tag and puts its names on `globalThis`. ESM / npm packaging is planned but not decided.
 
 ### Current public API (2.0.0-dev)
 
@@ -50,7 +50,7 @@ All of these are logged in `DESIGN_AND_DECISIONS.md`.
 - **Browser floor:** Windows 7 and Android 6.0, meaning Chrome 96 / Samsung Internet 17, Chrome 106 / Edge 109, and Firefox 115. Internet Explorer is out of scope. Anything newer needs a compatibility briefing first. `#` private fields and methods, `WeakRef` (Chrome 84 / Firefox 79), and `AggregateError` (Chrome 85 / Firefox 79) are within the floor.
 - **The core library stays DOM-free and runs in Node.** It must not use `window`, `document`, or other DOM APIs.
 - **No trailing options object in the constructor.** Extra constructor arguments go to the callback, so the plan's `new SuperTimeout(fn, 5000, { group })` would pass `{ group }` to the callback. One way around it: `createStopped()`, then add the timer to the group, then `start()`. *(Later decided: `group.add()` works on running timers too, so `createStopped()` is optional; see Question 2, item 1.)*
-- **Pausables are part of the groups design.** Any object with `pause()` and `resume()` (a game loop, and later media or CSS animations through an optional DOM add-on) can join the global pause and groups. The core tracks pause sources for them with the same rule as for timers: it calls `pause()` when the first source pauses the object and `resume()` when the last one lets go. Settle one pause model for timers and pausables, then build pausables and groups together. The DOM add-on comes after packaging, as a separate optional file.
+- **Pausables are part of the groups design.** Any object with `pause()` and `resume()` (a game loop, and later media or CSS animations through an optional DOM add-on) can join the global pause and groups. The core tracks pause sources for them with the same rule as for timers: it calls `pause()` when the first source pauses the object and `resume()` when the last one lets go. Settle one pause model for timers and pausables, then build pausables and groups together. The DOM add-on comes after packaging, as a separate optional file. *(Order reversed on 2026-12-21: the add-on comes before packaging.)*
 - **Additive changes are preferred.** Renames keep the old names as aliases.
 - **Globals:** do not change how globals are exposed until packaging is approved. Adding `SuperTimerGroup` and a global-pausables function needs an explicit yes. *(Given 2026-12-20 for `SuperTimerGroup`, `addSuperPausable`, and `removeSuperPausable`; see Question 2, item 11.)*
 
@@ -64,7 +64,7 @@ All of these are logged in `DESIGN_AND_DECISIONS.md`.
 timer.resume({ ignoreGlobalPause: true });
 ```
 
-This releases the timer's own hold and lets it run through the current global pause. Any group pause still holds it, and when the global pause ends, the exception ends too. A plain `resume()` stays predictable; the exception is a deliberate escape hatch, at the cost of one extra rule to document. Logged in `DESIGN_AND_DECISIONS.md`, “Pause model: independent holds, with an explicit global-pause exception.” The follow-up details are in [Question 1b](#question-1b-open-details-of-the-decided-model).
+This releases the timer's own hold and lets it run through the current global pause. Any group pause still holds it, and when the global pause ends, the exception ends too. A plain `resume()` stays predictable; the exception is a deliberate escape hatch, at the cost of one extra rule to document. Logged in `DESIGN_AND_DECISIONS.md`, “Pause model: independent holds, with an explicit global-pause exception.” The follow-up details are in [Question 1b](#question-1b-details-of-the-decided-model).
 
 The analysis that led to the decision follows, kept for reference.
 

@@ -69,9 +69,9 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 
 ## Public API
 
-Current names (released in 2.0.0, see `CHANGELOG.md`):
+Current names (released in 2.0.0 unless marked otherwise, see `CHANGELOG.md`):
 
-- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `subscribeToPauseAllSuperTimers`, `unsubscribeFromPauseAllSuperTimers`, and their aliases from 2.0, `addSuperPausable` and `removeSuperPausable`.
+- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `subscribeToPauseAllSuperTimers` and `unsubscribeFromPauseAllSuperTimers` (new in 2.1.0, not released yet), and their aliases from 2.0, `addSuperPausable` and `removeSuperPausable`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
 - Static factories: `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create an `"idle"` timer that waits for `start()`.
 - Instance methods: `start`, `pause`, `resume(options?)`, `clear`, `restart`, `getPausedBy`. `start`, `pause`, and `resume` return `true` if the call changed the timer's pause controls (or started it), `false` otherwise. `resume({ ignoreGlobalPause: true })` runs a timer through the current global pause. `getPausedBy()` returns a frozen `{ self, global, groups }` snapshot; `groups` lists the names of the groups holding the timer.
@@ -115,7 +115,7 @@ TopraksoyEarthmanTsuchimoto is a frontend developer. On Node, npm, ESM vs CJS, C
 
 | Build | Role |
 |---|---|
-| Classic / IIFE (CDN, `<script>`) | Assign `SuperTimeout`, `SuperInterval`, pause/resume-all **and aliases**, and `getActiveSuperTimerCount` on **`globalThis`** (not `window` / `global` detect). |
+| Classic / IIFE (CDN, `<script>`) | Assign every global listed under “Public API” (timers, `SuperTimerGroup`, pause/resume-all, the pausable functions, **all aliases**, and `getActiveSuperTimerCount`) on **`globalThis`** (not `window` / `global` detect). The add-on's file assigns only `SuperTimeoutExtras`. |
 | ESM (and CJS if added) | Named `export` only. **Do not** write to `globalThis`. |
 
 The license is decided: the Community Source-Available License in `LICENSE` (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not change it or publish anything without a go-ahead.

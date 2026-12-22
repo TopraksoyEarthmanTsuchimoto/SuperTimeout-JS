@@ -815,7 +815,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - Watching `currentSrc` for changed child `<source>` elements: it also changes for a track started just before the pause, which rule 2 must resume. The `readyState` check covers the case.
   - Telling only the last pausable to let go about a refusal: an app that gave another one its callback would not hear of it.
   - No time limit for rule 7: Chrome can leave an overtaken `resume()` promise pending for good, so the add-on would later fight a start the app asked for.
-- **Compatibility impact:** None known within the floor; every feature used is within it by MDN's data (checked 2026-12-22). Measured in headless Chrome 159, Edge 159, and Firefox 162 only. The floor browsers are checked at the second device visit.
+- **Compatibility impact:** None known within the floor; every feature used is within it by MDN's data (checked 2026-12-22). Measured in headless Chrome 159, Edge 159, and Firefox 162 only. The floor browsers are checked at the second device visit. *(Done on 2026-12-22: every check passed on Chrome 106, Chrome 109, and Firefox 115. Chrome 96 has not been run.)*
 - **Why:**
   - Rule 1: in Chrome and Edge, `pauseAnimations()` on the outer `<svg>` leaves a nested one moving, because it has a clock of its own. In Firefox they share one.
   - Rule 2: after `src = …; play(); pause()` in one task, `emptied` and `loadstart` arrive during the pause. A track started just before a menu opened would have stayed silent. `animation.cancel(); animation.play()` just before a pause has the same effect with `cancel`.
@@ -837,7 +837,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - Letting the core undo a start whose frame request throws: more code in the core for a case the add-on can rule out first.
 - **Compatibility impact:** None. On a normal page the trial frame never runs.
 - **Why:** Measured in headless Chrome 159 and Edge 159: in a worker started by another worker, `requestAnimationFrame` exists but throws when called. The error came only after the core had registered the loop as running, so a broken timer stayed behind and a later `resumeAllSuperTimers()` would have thrown. In Firefox 162 such a worker can run a loop.
-- **Consequence:** Chrome 106 and 109 are checked for this case at the second device visit.
+- **Consequence:** Chrome 106 and 109 are checked for this case at the second device visit. *(Done on 2026-12-22: both throw the clear error.)*
 
 ### 2026-12-22 — `FrameLoop` corrects frame times that are on another clock
 

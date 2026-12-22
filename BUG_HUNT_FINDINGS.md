@@ -20,7 +20,7 @@ Relevant code: `supertimeout_example.html`, `myClearFunction()`; `supertimeout.j
 
 Status: Resolved on 2026-12-20. `myClearFunction()` now checks `status === "completed"` (and `"cleared"`, so a second click no longer says “already complete”). This was checked with a fake-timer run of the demo script.
 
-### Medium — Slow interval callbacks can make `remainingTime` disagree with the next scheduled tick (resolved; one smaller case remains)
+### Medium — Slow interval callbacks can make `remainingTime` disagree with the next scheduled tick (resolved)
 
 After each interval callback, the library resets its elapsed-time baseline to the callback's completion time. The native interval continues on its own schedule. If a callback takes as long as, or longer than, the interval delay, the next tick may be due soon after the callback returns while `remainingTime` reports nearly a full period. Pausing and resuming at that point can delay the next tick further.
 
@@ -39,14 +39,14 @@ Remaining cases (both resolved):
 
 - **A tick that fires late.** For example, it runs right after an over-long callback. The engines then disagree on how to time the following tick. Node and Firefox time it `delay` ms from the late tick, which matches the library. Chrome and Edge keep the original 100 ms grid, so the following tick comes sooner (measured about 34–64 ms instead of 100 ms). In Chromium, `remainingTime` right after a late tick can therefore overestimate by up to the lateness. Only a library-managed schedule, such as chained `setTimeout`s instead of `setInterval`, would make this the same in every engine. **Resolved on 2026-12-21:** `SuperInterval` keeps its own schedule with drift correction and a `min(50 ms, delay / 2)` tolerance (see `DESIGN_AND_DECISIONS.md`, “`SuperInterval` keeps its own schedule, with drift correction and a `min(50 ms, delay / 2)` tolerance”, for the decision and the measurements behind it). Plain chained `setTimeout`s were measured first and rejected, because they drifted badly in Chrome and Edge on Windows. With the built library, in headless Chrome 159, Edge 159, and Firefox 162 on Windows 11, in a page and in a Web Worker:
   - Over 60 s, a 100 ms `SuperInterval` ticked 599–600 times with at most 2.7 ms of drift, matching Chrome's and Edge's native `setInterval` and removing Firefox's native drift (about 170 ms).
-  - After a 250 ms callback, the next tick came 99–116 ms later in every engine. After a 150 ms callback, the tick that follows is about 50 ms late, right at the tolerance: Chrome and Edge restarted the schedule (103–113 ms), and Firefox's precise timers once landed just inside it and caught up (49 ms), as the rule says.
+  - After a 250 ms callback, the next tick came 99–116 ms later in every engine. After a 150 ms callback, the tick that follows is about 50 ms late, right at the tolerance: Chrome and Edge restarted the schedule (103–113 ms), and Firefox's precise timers once landed just inside it and caught up (49 ms), as the rule says. *(Measured under the rule of 2026-12-21. Since 2026-12-22, such a late tick also makes up 50 ms; see the next finding.)*
   - `remainingTime` read inside a tick was within 17 ms of when the next tick really came in Chrome and Edge (median 6–8 ms, the Windows timer granularity), and within 8 ms in Firefox (median 0).
   - In a hidden tab (150 s), the library's tick counts matched native `setInterval` every 30 s in all three browsers, including Chrome's and Edge's drop to one tick per minute. *(Corrected on 2026-12-22: this held only for the one interval measured. See the next finding.)*
 
   Six tests cover it, simulating late ticks with Node's fake timers.
 - **The catch-up tick after `resume()`.** The library starts a fresh native interval when the catch-up callback finishes, so a slow catch-up callback shifts every later tick by its running time. `remainingTime` stays accurate there, but the schedule differs from an interval that was never paused. **Resolved on 2026-12-21:** the native interval now starts when the catch-up tick begins, before its callback (see the next finding). Later the same day the catch-up tick joined the regular tick path of the library's own schedule. The test “a slow catch-up callback does not shift the ticks after it” covers it.
 
-Browser versions near the floor (Chrome 96 / Firefox 115) were not measured.
+These measurements were not repeated on browser versions near the floor. The library's device checks passed on Chrome 106, Chrome 109, and Firefox 115 on 2026-12-22 (see `TODO.md`, “Compatibility & environment check”); Chrome 96 has not been run.
 
 ### Medium — In a hidden tab, an interval could skip every other wake-up (resolved)
 
@@ -96,4 +96,4 @@ Status: Resolved on 2026-12-20. Elapsed time now comes from `performance.now()`,
 
 ## Review scope
 
-This record came from static inspection. No files other than this findings record were changed, and the test suite was not run. Status lines were added on 2026-12-20 during a documentation sync, and updated as findings were fixed. The resolved findings are now covered by tests: loading the script twice, slow interval callbacks, system-clock changes, pausing inside an interval tick, and the slow catch-up callback. The late-tick case is not covered.
+This record came from static inspection. No files other than this findings record were changed, and the test suite was not run. Status lines were added on 2026-12-20 during a documentation sync, and updated as findings were fixed. The resolved findings are now covered by tests: loading the script twice, slow interval callbacks, system-clock changes, pausing inside an interval tick, the slow catch-up callback, late ticks, and the beat of a hidden tab.

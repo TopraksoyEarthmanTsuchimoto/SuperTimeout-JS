@@ -47,7 +47,7 @@ The `{ group }` constructor option proposed above conflicts with the logged extr
 ## Implementation steps
 
 1. **Settle the API and behavior contract.** Confirm the constructor option, group methods, membership rules, and how overlapping pauses behave. *(Done 2026-12-20; the constructor option was dropped.)*
-2. **Update timer state management.** Track pause sources so one caller cannot unintentionally undo another caller's pause. Keep remaining time stable while several pause sources overlap. *(Done for the timer's own hold and the global hold; group holds come with step 3.)*
+2. **Update timer state management.** Track pause sources so one caller cannot unintentionally undo another caller's pause. Keep remaining time stable while several pause sources overlap. *(Done; the group holds came with step 3.)*
 3. **Add `SuperTimerGroup`.** Give it `pause()` and `resume()` methods and track its active timers. Preserve existing global controls and aliases. *(Done 2026-12-21, with pausables.)*
 4. **Cover lifecycle cases in the existing test suite.** Include overlapping group/global/manual pauses, timers created or restarted in a paused group, completion, clearing, callback re-entrancy, and repeated pause/resume calls. *(Done 2026-12-21: 18 new tests.)*
 5. **Document and demonstrate the feature.** Add a focused example and explain when to use a group versus the existing global controls. *(README done 2026-12-21; a demo page would be a new file and needs its own yes.)*
@@ -62,4 +62,4 @@ The `{ group }` constructor option proposed above conflicts with the logged extr
 
 ## Decision gate
 
-This plan does not authorize implementation. The design choices are confirmed and logged; building groups and pausables still needs its own go-ahead in chat.
+This plan does not authorize implementation. The design choices are confirmed and logged; building groups and pausables still needs its own go-ahead in chat. *(Given; both were built on 2026-12-21.)*

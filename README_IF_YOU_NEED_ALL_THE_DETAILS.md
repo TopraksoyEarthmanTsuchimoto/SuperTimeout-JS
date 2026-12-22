@@ -375,14 +375,14 @@ Loading `supertimeout-extras.js` never throws, even where there is no page. Usin
 * `FrameLoop` gets a callback that is not a function, or a `maxDelta` that is not a number greater than `0`.
 * Options are not an object, contain an unknown name (the message points out a likely typo), or have a wrong value, including `undefined`.
 * The first three classes are created where there is no page.
-* A `FrameLoop` is created where the browser has no working `requestAnimationFrame()`, or without `supertimeout.js` in the same version.
+* A `FrameLoop` is created where the browser has no working `requestAnimationFrame()`, or without a `supertimeout.js` that fits it. Use the same version of both files.
 * A `FrameLoop` is given to `subscribeToPauseAllSuperTimers()`, because it already follows the global pause.
 
 ### Where the add-on runs
 It is made for the same browsers as `supertimeout.js` (see [Browser and Node support](#browser-and-node-support)), judging by documented feature support. Its checks passed in current versions of Chrome, Edge, and Firefox, and on real older devices: Chrome 109 and Firefox 115 ESR on Windows 7, and Chrome 106 on Android 6. Chrome 96, Samsung Internet 17, and Edge 109 have not been run. A frame loop in a worker needs Chrome 69, Firefox 99, or Safari 16.4, and drawing on an `OffscreenCanvas` needs Chrome 69, Firefox 105, or Safari 16.4.
 
 ## API reference
-All of these are globals once `supertimeout.js` has loaded. [`supertimeout.d.ts`](./supertimeout.d.ts) describes the same API for TypeScript, and the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/supertimeout.js) is one file.
+All of these are globals once `supertimeout.js` has loaded. [`supertimeout.d.ts`](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/v2.0.0/supertimeout.d.ts) describes the same API for TypeScript, and the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/v2.0.0/supertimeout.js) is one file.
 
 ### Global functions and classes
 | Name | What it does | Returns |
@@ -535,11 +535,11 @@ These minimum versions come from documented feature support (MDN's compatibility
 **Node:** tested on Node 22, 24, and 26; older versions are not tested. By documented feature support, the file loads on Node 12 or newer, but `AggregateError`, which it uses when several pausables throw, came in Node 15. Below Node 16 it measures time with `Date.now()` instead of `performance.now()`. There is no npm package yet: ways to load the library with `import` or `require` come with the package.
 
 ## TypeScript
-[`supertimeout.d.ts`](./supertimeout.d.ts) describes the whole API for TypeScript 4.9 or newer (checked with 4.9.5 and 7.1.2). It changes nothing at runtime. Put it next to your copy of `supertimeout.js` and point to it with a relative path, or list it under `files` or `include` in `tsconfig.json`:
+[`supertimeout.d.ts`](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/v2.0.0/supertimeout.d.ts) (version 2.0.0) describes the whole API for TypeScript 4.9 or newer (checked with 4.9.5 and 7.1.2). It changes nothing at runtime. Put it next to your copy of `supertimeout.js`, in the same version, and point to it with a relative path, or list it under `files` or `include` in `tsconfig.json`:
 ```ts
 /// <reference path="./supertimeout.d.ts" />
 ```
-The same comment works in a JavaScript file with `// @ts-check` at the top. For the [browser add-on](#the-browser-add-on), use [`supertimeout-extras.d.ts`](./supertimeout-extras.d.ts) instead, which includes the other file.
+The same comment works in a JavaScript file with `// @ts-check` at the top. For the [browser add-on](#the-browser-add-on), which is coming in 2.1.0, take [`supertimeout-extras.d.ts`](./supertimeout-extras.d.ts) and the newer [`supertimeout.d.ts`](./supertimeout.d.ts) from this repository, and point to `supertimeout-extras.d.ts` instead. It includes the other file.
 
 The types catch callback arguments that do not match the extra arguments, misspelled options such as `{ ignoreGlobalPuase: true }`, statuses that do not exist such as `"complete"`, a group added to a group, and a timer or a group passed to `addSuperPausable()` or `removeSuperPausable()`, also when the value's type only says it might be one. In a callback, `this` is typed as the timer. They also name the shapes the API uses: `SuperTimer` (either kind of timer), `SuperTimerStatus`, `SuperPausable`, `SuperTimerPausedBy`, `SuperTimerResumeOptions`, and `SuperTimerGroupClearOptions`. `SuperTimer` is a type only, with no global behind it, so use `instanceof SuperTimeout` or `instanceof SuperInterval`.
 
