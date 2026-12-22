@@ -516,7 +516,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - **Not in this add-on:**
     - `speechSynthesis`: the add-on will not try to pause it, and its source says so in a brief comment.
     - Auto-pause when the tab is hidden: left for later, if ever. If it is built, it will be yet another separate add-on.
-    - Adapters for specific libraries (Howler, GSAP, Lottie): maybe later, each as its own separate add-on. Until then, README recipes.
+    - Adapters for specific libraries (Howler, GSAP, Lottie): maybe later, each as its own separate add-on. Until then, README recipes. *(Settled for Howler on 2026-12-22: see “Howler gets its own add-on in 2.2.0; until then, a README recipe”.)*
     - Out of reach for any add-on: players in iframes from another site, super timers inside Web Workers, plain `setTimeout` / `setInterval`, animated GIF / WebP / APNG images, `SpeechRecognition`, and network requests.
 - **Alternatives considered:**
   - Replacing browser built-ins to catch media created in JavaScript, every `AudioContext`, and every frame loop: rejected as aggressive. It changes behavior for every script on the page, only sees what is created after it loads, can clash with other libraries, and is hard to undo.
@@ -878,6 +878,20 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** None.
 - **Why:** Various sites across the web link to them, and those links must not break.
 - **Consequence:** They must keep working with each new version of `supertimeout.js`, which they load from the same folder.
+
+### 2026-12-22 — Howler gets its own add-on in 2.2.0; until then, a README recipe
+
+- **Choice:**
+  - 2.1.0 carries only the recipe in the detailed README, “Howler, GSAP, and Lottie”.
+  - 2.2.0 adds a separate add-on for Howler, in a file of its own. Its names, API, and behavior are not decided yet.
+  - GSAP and Lottie stay recipes.
+- **Alternatives considered:**
+  - Only the recipe: every user copies about 20 lines that we cannot fix later, and its limits stay (one call per `Howl`, `pause()` during a pause does not last, refused playback is not reported).
+  - Adding it to `supertimeout-extras.js`: everyone would download it, also without Howler, and it goes against “The add-on comes before packaging…”, which keeps adapters for specific libraries separate.
+  - Building it before 2.1.0: packaging would have to wait.
+- **Compatibility impact:** None. The add-on will be additive.
+- **Why:** Games are a primary goal and many web games use Howler, but the recipe covers the main need, so 2.1.0 does not have to wait.
+- **Consequence:** The add-on is a new shipped file, with its own types, tests, documentation, and device check. It is designed after 2.1.0 is released.
 
 ---
 

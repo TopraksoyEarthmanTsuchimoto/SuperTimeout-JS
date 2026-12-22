@@ -125,7 +125,7 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
     - In the detailed README, change `addSuperPausable()` / `removeSuperPausable()` to `subscribeToPauseAllSuperTimers()` / `unsubscribeFromPauseAllSuperTimers()` when 2.1.0 is released, and mention the old names as aliases. The core's side is done (2026-12-22).
     - When 2.1.0 is released, in the detailed README: remove the “Coming in 2.1.0” note, reword “It is one file with no dependencies, about 23 KB”, and change its `v2.0.0` links (the library, its source, and its types) to `v2.1.0`. In `README.md`, change the `v2.0.0` links too, and add a line or two about the add-on.
     - When 2.1.0 is released, in the notice at the top of the four shipped files: change `2.1.0-dev` to `2.1.0`, and the `LICENSE` link from `blob/main` to `blob/v2.1.0`. Change the link back to `blob/main` when the next `-dev` version starts.
-    - Open: README recipes for pausing Howler, GSAP, and Lottie along with super timers, as logged in “The add-on comes before packaging…”. Try each one with the real library before writing it down.
+    - Done (2026-12-22): README recipes for pausing Howler, GSAP, and Lottie along with super timers, in the detailed README, “Howler, GSAP, and Lottie”. Their code was run as written there with the real libraries (Howler 2.2.4, GSAP 3.15.1, lottie-web 5.13.0) in the desktop app's Chromium browser, against 2.0.0 and 2.1.0-dev, and with both of Howler's sound modes. Not run in Firefox or on the floor devices.
     - Done (2026-12-22): the add-on's checks as logged in “Add-on testing”: current headless Chrome, Edge and Firefox (page and dedicated worker), then the owner's Windows 7 PC and old Android phone.
       - Checked there, on a page and in a worker: that a `FrameLoop`'s running time leaves pauses out. The core compares `requestAnimationFrame` times with `performance.now()`; the two clocks agreed in current Chrome, Edge, and Firefox, but not in Chrome 106's workers (see the phone's results).
       - Also checked there: a `FrameLoop` in a worker that another worker started must either work or throw the clear error.
@@ -134,6 +134,15 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
       - **Done on Windows 7, Chrome 109.0.5414.120 (2026-12-22):** the same files, and every check passed, including `AudioContext` (26 rounds) and a real autoplay refusal. Frame times in its workers are on the right clock. A worker started by another worker throws the clear error. Hidden for 166 s, a 1 s `SuperInterval` ticked 59 times and the browser's own `setInterval` 61 times: two wake-ups came more than 50 ms late, which costs one beat each, as logged.
       - **Done on Windows 7, Firefox 115.37.0esr (2026-12-22), the Firefox floor itself:** the same files, and every check passed, including `AudioContext` (23 rounds) and a real autoplay refusal. A nested `<svg>` shares its parent's clock, and a worker started by another worker runs a loop, as in current Firefox. Hidden for 300 s, a 1 s `SuperInterval` ticked 300 times and the browser's own `setInterval` 189 times.
       - **The add-on's device check for 2.1.0 is complete.** Not run: Chrome 96, Samsung Internet 17, and Edge 109.
+
+- [ ] **A separate add-on for Howler (2.2.0, after 2.1.0 is released)**
+  - Decided (2026-12-22, see `DESIGN_AND_DECISIONS.md`, “Howler gets its own add-on in 2.2.0; until then, a README recipe”). Names, API, and behavior are still open.
+  - What the recipe cannot do well, to settle in the design:
+    - It needs one call per `Howl`, before the first `play()`. Idea: accept a list. Do not use Howler's private data or replace its `Howl` class.
+    - `howl.pause()` during a pause does not last; the sound plays again on resume.
+    - A refused resume is not reported. Idea: an `onResumeRefused` option, as in `supertimeout-extras.js`.
+    - Howler ends a running `fade()` when a sound pauses. No clean way around it is known.
+  - Do not pause `Howler.ctx`: Howler times the end of each sound with `setTimeout`, so sounds would end during the pause (measured 2026-12-22).
 
 ---
 

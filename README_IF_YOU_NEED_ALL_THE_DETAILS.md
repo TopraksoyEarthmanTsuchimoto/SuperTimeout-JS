@@ -210,6 +210,56 @@ lessonTimers.add(gameLoop);  // also follows the lesson group's pause
 
 If an object's `pause()` or `resume()` throws, SuperTimeout first records the change, then still pauses or resumes all the other timers and objects, and then throws that error. If several throw, it throws one `AggregateError` that holds them all. After a throw, SuperTimeout's own records are correct, but the object that threw may be left half paused or half resumed. A `.add()` or `addSuperPausable()` that throws has still added the object.
 
+### Howler, GSAP, and Lottie
+These libraries do not need an add-on to pause along with your timers. Each example makes one follow the global pause. To make it follow a group too, or instead, give the same object to `group.add()`. They were tested with Howler 2.2.4, GSAP 3.15.1, and `lottie-web` 5.13.0.
+
+**GSAP.** `gsap.globalTimeline` holds everything that GSAP plays, `gsap.delayedCall()` included, and it already has `pause()` and `resume()`:
+```js
+addSuperPausable(gsap.globalTimeline);
+```
+An animation that you paused yourself stays paused, and one that you create during the pause waits. Callbacks added with `gsap.ticker.add()` keep running.
+
+**Lottie** (`lottie-web`). Use its `freeze()` and `unfreeze()`:
+```js
+addSuperPausable({
+  pause() { lottie.freeze(); },
+  resume() { lottie.unfreeze(); },
+});
+```
+Do not use `lottie.pause()` and `lottie.play()` for this: `lottie.play()` also starts the animations that you had stopped yourself.
+
+**Howler.** Howler has no function that pauses every sound and later resumes only those, so keep track of what each `Howl` is playing:
+```js
+function howlPausable(howl) {
+  const started = new Set(); // ids of the sounds that were started
+  const held = new Set();    // ids of the sounds that wait for resume()
+  let paused = false;
+  function hold(id) {
+    if (howl.playing(id)) {
+      howl.pause(id);
+      held.add(id);
+    }
+  }
+  howl.on("play", (id) => { started.add(id); if (paused) hold(id); });
+  howl.on("end", (id) => { if (!howl.playing(id)) started.delete(id); });
+  howl.on("stop", (id) => { started.delete(id); held.delete(id); });
+  return {
+    pause() { paused = true; started.forEach(hold); },
+    resume() { paused = false; held.forEach((id) => howl.play(id)); held.clear(); },
+  };
+}
+```
+Call it once for each `Howl`, before its first `play()`:
+```js
+const music = new Howl({ src: ["music.mp3"], loop: true });
+addSuperPausable(howlPausable(music));
+music.play();
+```
+* A sound that you start during the pause waits for the resume too. For sounds in a pause menu, use a separate `Howl` that you do not add.
+* To turn a sound off during a pause, call `music.stop()`. After `music.pause()`, it would play again on resume.
+* A pause ends a running `fade()`: Howler sets the sound to the volume that the fade was going to.
+* Do not pause `Howler.ctx`, for example with an `AudioContextPausable`. Howler times the end of each sound with a normal `setTimeout`, so it would end sounds during the pause.
+
 ## The browser add-on
 > **Coming in 2.1.0.** This section describes version 2.1.0, which is still in development, so the 2.0.0 files linked above do not include it. To try it now, take [`supertimeout.js`](./supertimeout.js) and [`supertimeout-extras.js`](./supertimeout-extras.js) from this repository. Both can still change.
 
