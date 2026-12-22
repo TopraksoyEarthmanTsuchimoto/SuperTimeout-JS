@@ -58,6 +58,8 @@ Or load version 2.0.0 from the jsDelivr CDN:
 ```
 This link always gives you version 2.0.0. To move to a newer version, change the version number in the link.
 
+If you host `supertimeout.js` yourself or ship it inside a project, include an unmodified copy of [LICENSE](./LICENSE), which also contains the copyright notice. Put it next to the file or among your project's third-party notices. This also applies when a build tool combines your scripts into one file.
+
 Loading `supertimeout.js` more than once on the same page is safe, for example when a plugin brings its own copy. The first copy that loads is kept and the later ones do nothing, so `pauseAllSuperTimers()` still reaches every timer. If a later copy is a different version, a warning appears in the browser console naming both versions.
 
 Do not load `@main` from a CDN. It follows the `main` branch, so your page would switch versions without warning. Older copies of this README suggested `@main`. If your page uses it, it already receives 2.0.0 or newer. See [Upgrading from 1.0](#upgrading-from-10), and switch to the 2.0.0 link above or to a copy you host yourself.
@@ -555,7 +557,7 @@ Releases follow [semantic versioning](https://semver.org/): a version that can b
 The version is in the comment at the top of `supertimeout.js`. If it ends in `-dev`, that copy is still in development, and anything new in it can change.
 
 ## Upgrading from 1.0
-Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and changes some of the API. If your code was written for 1.0, check these:
+Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and changes some of the API. The license has also changed since 1.0; see [License](#license). If your code was written for 1.0, check these:
 
 | In 1.0 | In 2.0 |
 |---|---|

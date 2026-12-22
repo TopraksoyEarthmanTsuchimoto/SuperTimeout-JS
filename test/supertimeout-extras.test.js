@@ -262,7 +262,16 @@ test("loading the add-on twice keeps the first copy, and warns only if the versi
 test("the add-on and the core have the same version", () => {
   const version = (source) => source.match(/const VERSION = "([^"]*)";/)[1];
   assert.equal(version(extrasSource), version(coreSource));
-  assert.ok(extrasSource.includes("// version : " + version(extrasSource) + "\n"));
+  const names = {
+    "supertimeout.js": "SuperTimeout-JS",
+    "supertimeout-extras.js": "SuperTimeoutExtras",
+    "supertimeout.d.ts": "Type definitions for SuperTimeout-JS",
+    "supertimeout-extras.d.ts": "Type definitions for SuperTimeoutExtras",
+  };
+  for (const file of Object.keys(names)) {
+    const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8").replace(/\r\n/g, "\n");
+    assert.ok(source.startsWith("/*!\n * " + names[file] + " " + version(coreSource) + "\n * Copyright © "), file);
+  }
 });
 
 test("the constructors check what they are given", () => {

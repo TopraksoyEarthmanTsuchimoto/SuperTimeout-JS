@@ -22,6 +22,7 @@ Or download [`supertimeout.js`](https://github.com/TopraksoyEarthmanTsuchimoto/S
 ```html
 <script src="supertimeout.js"></script>
 ```
+Keep the [LICENSE](LICENSE) file with it when you publish your project.
 
 ## What else can it do?
 **Control one timer:**

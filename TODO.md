@@ -8,12 +8,10 @@ This file is the working list. Check items off as they land. Do not treat a demo
 
 Found by the document check on 2026-12-22. Take these up one at a time; nothing here is decided yet.
 
-- [ ] **Say that the license changed since 1.0**
-  - The tag `v1.0.0` carries the “Good People's License BY-SA”. `CHANGELOG.md` lists the new license under “Added”, and “Upgrading from 1.0” in the detailed README does not mention it.
-  - Next: draft one sentence for each place, for the owner to approve.
-- [ ] **Say that a hosted copy needs the license with it**
-  - Both README files tell people to host `supertimeout.js` themselves. Section 3 of `LICENSE` requires an unmodified copy of the license and the copyright notice to go with it. `supertimeout.js` names the license but has no copyright notice.
-  - Next: draft a sentence for the detailed README, and decide whether the short one needs it too.
+- [x] **Say that the license changed since 1.0**
+  - Done (2026-12-22): `CHANGELOG.md` (2.0.0) and “Upgrading from 1.0” in the detailed README say that the license has changed. By the owner's choice, they do not say what the earlier license was.
+- [x] **Say that a hosted copy needs the license with it**
+  - Done (2026-12-22): both README files say to include `LICENSE`, and the four shipped files start with a copyright and license notice (see `DESIGN_AND_DECISIONS.md`, “Copies carry `LICENSE`, and the shipped files carry a copyright notice”).
 - [ ] **Old code comments that are not in `TRIMMED.md`**
   - About 70 short comments removed from `supertimeout.js`, mostly from 1.0, were never archived there, as `AGENTS.md` asks. They are still in the Git history.
   - Decide: archive them, or leave them to the Git history.
@@ -127,6 +125,7 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
     - Done (2026-12-22): `supertimeout-extras.d.ts` with `types/check-extras.ts` (30 mistakes that must not compile), on TypeScript 4.9.5 and 7.1.2, for pages and for Web Worker projects. The detailed README has a section on the add-on, marked as coming in 2.1.0; its examples were run unchanged in headless Chrome 159, Edge 159, and Firefox 162.
     - In the detailed README, change `addSuperPausable()` / `removeSuperPausable()` to `subscribeToPauseAllSuperTimers()` / `unsubscribeFromPauseAllSuperTimers()` when 2.1.0 is released, and mention the old names as aliases. The core's side is done (2026-12-22).
     - When 2.1.0 is released, in the detailed README: remove the “Coming in 2.1.0” note, reword “It is one file with no dependencies, about 23 KB”, and change its `v2.0.0` links (the library, its source, and its types) to `v2.1.0`. In `README.md`, change the `v2.0.0` links too, and add a line or two about the add-on.
+    - When 2.1.0 is released, in the notice at the top of the four shipped files: change `2.1.0-dev` to `2.1.0`, and the `LICENSE` link from `blob/main` to `blob/v2.1.0`. Change the link back to `blob/main` when the next `-dev` version starts.
     - Open: README recipes for pausing Howler, GSAP, and Lottie along with super timers, as logged in “The add-on comes before packaging…”. Try each one with the real library before writing it down.
     - Done (2026-12-22): the add-on's checks as logged in “Add-on testing”: current headless Chrome, Edge and Firefox (page and dedicated worker), then the owner's Windows 7 PC and old Android phone.
       - Checked there, on a page and in a worker: that a `FrameLoop`'s running time leaves pauses out. The core compares `requestAnimationFrame` times with `performance.now()`; the two clocks agreed in current Chrome, Edge, and Firefox, but not in Chrome 106's workers (see the phone's results).

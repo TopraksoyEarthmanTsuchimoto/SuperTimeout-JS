@@ -1,7 +1,10 @@
+/*!
+ * SuperTimeoutExtras 2.1.0-dev
+ * Copyright © 2024–2027 Manheart Earthman.
+ * Community Source-Available License: https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/LICENSE
+ */
 // SuperTimeoutExtras: an optional browser add-on for supertimeout.js
-// version : 2.1.0-dev
-// author  : Manheart G. W. Earthman = B. A. Bilgekılınç Topraksoy = 土本 智一勇夫剛志 = محمد سهيل البر الترابي
-// license : Community Source-Available License (see LICENSE)
+// Author  : Manheart G. W. Earthman = B. A. Bilgekılınç Topraksoy = 土本 智一勇夫剛志 = محمد سهيل البر الترابي
 
 (function (global) {
   "use strict";

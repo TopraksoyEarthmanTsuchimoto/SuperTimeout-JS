@@ -1,7 +1,10 @@
-// Type definitions for SuperTimeoutExtras 2.1.0-dev
+/*!
+ * Type definitions for SuperTimeoutExtras 2.1.0-dev
+ * Copyright © 2024–2027 Manheart Earthman.
+ * Community Source-Available License: https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/LICENSE
+ */
 // Describes the global that supertimeout-extras.js defines when it is loaded with a <script> tag
 // or importScripts(). Keep this file in step with supertimeout-extras.js; types/check-extras.ts checks it.
-// license : Community Source-Available License (see LICENSE)
 
 /// <reference path="./supertimeout.d.ts" />
 

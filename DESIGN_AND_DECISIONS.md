@@ -855,6 +855,21 @@ Record each accepted choice here so later work does not re-litigate it.
   - If a page blocks for more than a second inside a frame, the correction switches on in a good browser too. It then adds only the smallest delay seen, normally a few milliseconds, and the total stays right.
   - Clocks less than a second apart are not noticed. No browser in the floor is known to do that.
 
+### 2026-12-22 — Copies carry `LICENSE`, and the shipped files carry a copyright notice
+
+- **Choice:**
+  - Both README files tell people who host or ship `supertimeout.js` to include `LICENSE`, which also contains the copyright notice.
+  - `supertimeout.js`, `supertimeout-extras.js`, and their two type files start with a `/*!` comment: name and version, copyright line, license name, and a link to `LICENSE`. It replaces the separate `version` and `license` header lines. In a release, the link points to that version's tag.
+  - The documents say that the license has changed since 1.0, but not what the earlier license was.
+- **Alternatives considered:**
+  - Naming the earlier license: the owner chose not to.
+- **Compatibility impact:** None. Comments and documentation only.
+- **Why:** Section 3 of `LICENSE` requires an unmodified copy of the license and the copyright notice with each copy, and the README files told people to host the file without saying so. Many build tools remove ordinary comments but keep those that start with `/*!`.
+- **Consequence:**
+  - The notice is a reminder; it does not replace including `LICENSE`.
+  - The released 2.0.0 file does not change. The notice first appears in 2.1.0.
+  - Whether section 3 allows the copies that npm and CDNs make is still open, for packaging.
+
 ---
 
 ## Template for later entries

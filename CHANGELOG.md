@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   They resume only what they paused, and leave alone what the app changed meanwhile. The `onResumeRefused` option tells the app when the browser refuses to resume something.
 - **Experimental:** `SuperTimeoutExtras.FrameLoop`, a `requestAnimationFrame` loop that is a real super timer: it follows `pauseAllSuperTimers()`, groups, and its own `pause()`, on a page or in a dedicated Web Worker. Its callback gets `frame.delta` and `frame.runTime`, in milliseconds without any paused time. `frame.delta` is at most 100 ms unless the `maxDelta` option says otherwise. Its names and behavior may change in a minor release (2.x), as an exception to semantic versioning.
 - TypeScript types for the add-on in `supertimeout-extras.d.ts` (TypeScript 4.9 or newer), for pages and for Web Worker projects.
+- A copyright and license notice at the top of `supertimeout.js`, `supertimeout-extras.js`, and their type files, in a `/*!` comment, which many build tools keep. It does not replace including `LICENSE` with your copy.
 - An internal hook on the library's hidden load marker, for the `supertimeout-extras.js` add-on. It lets the add-on build a timer without a delay (its frame loop) that follows every pause and group like the other timers. It is not a public API and can change in any release. Existing timers behave as in 2.0.0.
 
 ## [2.0.0] - 2026-12-22
@@ -44,7 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Public read-only getters `status` (`"idle" | "running" | "paused" | "cleared" | "completed"`), `delay`, and `isPaused`.
 - Automated test suite in `test/supertimeout.test.js` using Node's built-in `node:test` runner and `mock.timers`.
 - GitHub Actions workflow (`.github/workflows/test.yml`) that runs the tests on Node 22, 24, and 26 for every push and pull request.
-- Community Source-Available License in `LICENSE`.
+- Community Source-Available License in `LICENSE`. **The license has changed since 1.0**; please read it before you upgrade.
 
 ### Fixed
 - `SuperTimeout` now marks `"completed"` and delists before invoking its callback, so `this.restart()` inside the completion callback re-enlists properly.

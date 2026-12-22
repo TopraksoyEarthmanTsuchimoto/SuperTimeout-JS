@@ -1,7 +1,10 @@
-// Type definitions for SuperTimeout-JS 2.1.0-dev
+/*!
+ * Type definitions for SuperTimeout-JS 2.1.0-dev
+ * Copyright © 2024–2027 Manheart Earthman.
+ * Community Source-Available License: https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/LICENSE
+ */
 // Describes the globals that supertimeout.js defines when it is loaded with a <script> tag.
 // Keep this file in step with supertimeout.js; types/check.ts checks it.
-// license : Community Source-Available License (see LICENSE)
 
 /** The state of a SuperTimeout or SuperInterval. */
 type SuperTimerStatus = "idle" | "running" | "paused" | "cleared" | "completed";

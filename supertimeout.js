@@ -1,7 +1,10 @@
+/*!
+ * SuperTimeout-JS 2.1.0-dev
+ * Copyright © 2024–2027 Manheart Earthman.
+ * Community Source-Available License: https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/LICENSE
+ */
 // SuperTimeout and SuperInterval
-// version : 2.1.0-dev
-// author  : Manheart G. W. Earthman = B. A. Bilgekılınç Topraksoy = 土本 智一勇夫剛志 = محمد سهيل البر الترابي
-// license : Community Source-Available License (see LICENSE)
+// Author  : Manheart G. W. Earthman = B. A. Bilgekılınç Topraksoy = 土本 智一勇夫剛志 = محمد سهيل البر الترابي
 // supertimeout.js was created during the development of https://speakworldlanguages.app
 
 (function (global) {
