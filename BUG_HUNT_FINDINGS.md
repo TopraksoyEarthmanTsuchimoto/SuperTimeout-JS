@@ -84,7 +84,7 @@ The README's CDN example points at `@main`. Consumers can receive source changes
 
 Relevant code: `README.md`, Installation section; `TODO.md`, CDN / install story.
 
-Status: Mitigated on 2026-12-20. The 2.0 commits are already on `main`, so `@main` users now receive the breaking `2.0.0-dev` code. The README no longer offers a CDN link until 2.0.0 is released, warns against `@main`, and explains how to upgrade. Pages that already use `@main` cannot be fixed from this repository; the README tells their owners what to change. This finding is fully resolved once `v2.0.0` is tagged and the README links it. Tracked in `TODO.md`, “CDN / install story.”
+Status: Mitigated on 2026-12-20. The 2.0 commits are already on `main`, so `@main` users now receive the breaking `2.0.0-dev` code. The README no longer offers a CDN link until 2.0.0 is released, warns against `@main`, and explains how to upgrade. Pages that already use `@main` cannot be fixed from this repository; the README tells their owners what to change. **Resolved on 2026-12-22:** `v2.0.0` is tagged, and both README files link that fixed version on jsDelivr. Tracked in `TODO.md`, “CDN / install story.”
 
 ### Known risk — Wall-clock adjustments can distort elapsed-time calculations (resolved)
 
