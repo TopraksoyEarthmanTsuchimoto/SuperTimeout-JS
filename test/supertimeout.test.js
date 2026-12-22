@@ -1470,7 +1470,7 @@ test("an interval tick up to 50 ms late is caught up, so the schedule stays put"
   iv.clear();
 });
 
-test("an interval tick more than 50 ms late restarts the schedule from when it ran", (t) => {
+test("an interval tick more than 50 ms late makes up 50 ms, and the rest pushes later ticks back", (t) => {
   const ctx = loadLibrary(t);
   const tickTimes = [];
   let inside;
@@ -1483,13 +1483,13 @@ test("an interval tick more than 50 ms late restarts the schedule from when it r
 
   runLate(t, 100, 51);
   assert.deepEqual(tickTimes, [151]);
-  assert.equal(inside, 100); // later ticks move back by the lateness
-  t.mock.timers.tick(99);
+  assert.equal(inside, 50); // due at 201: later ticks move back by the 1 ms beyond the tolerance
+  t.mock.timers.tick(49);
   assert.deepEqual(tickTimes, [151]);
   t.mock.timers.tick(1);
-  assert.deepEqual(tickTimes, [151, 251]);
+  assert.deepEqual(tickTimes, [151, 201]);
   t.mock.timers.tick(100);
-  assert.deepEqual(tickTimes, [151, 251, 351]);
+  assert.deepEqual(tickTimes, [151, 201, 301]);
   iv.clear();
 });
 
@@ -1502,11 +1502,11 @@ test("at short delays the late-tick tolerance is half the delay", (t) => {
   t.mock.timers.tick(20);
   assert.deepEqual(tickTimes, [60, 80]);
 
-  runLate(t, 40, 21); // restarts: the next tick is a full 40 ms after 141
-  t.mock.timers.tick(39);
+  runLate(t, 40, 21); // makes up 20 ms: the next tick is due at 161, not 160
+  t.mock.timers.tick(19);
   assert.deepEqual(tickTimes, [60, 80, 141]);
   t.mock.timers.tick(1);
-  assert.deepEqual(tickTimes, [60, 80, 141, 181]);
+  assert.deepEqual(tickTimes, [60, 80, 141, 161]);
   iv.clear();
 });
 
@@ -1536,18 +1536,165 @@ test("a slow interval callback pushes later ticks back, and a very late tick fir
   t.mock.timers.tick(100); // tick 1 at 100; its callback returns at 350, after tick 2 was due
   t.mock.timers.tick(0);
   assert.deepEqual(tickTimes, [100, 350]); // tick 2 runs 150 ms late, once
-  t.mock.timers.tick(99);
+  t.mock.timers.tick(49);
   assert.deepEqual(tickTimes, [100, 350]);
   t.mock.timers.tick(1);
-  assert.deepEqual(tickTimes, [100, 350, 450]);
+  assert.deepEqual(tickTimes, [100, 350, 400]); // 50 ms made up, 100 ms pushed back
 
   runLate(t, 100, 10000); // e.g. the computer slept
   assert.equal(tickTimes.length, 4);
-  t.mock.timers.tick(99);
+  t.mock.timers.tick(49);
   assert.equal(tickTimes.length, 4); // no burst of missed ticks
   t.mock.timers.tick(1);
   assert.equal(tickTimes.length, 5);
+  t.mock.timers.tick(99);
+  assert.equal(tickTimes.length, 5); // back to the full delay
+  t.mock.timers.tick(1);
+  assert.equal(tickTimes.length, 6);
   iv.clear();
+});
+
+// Runs the library on its own virtual clock, where wakeAt(dueMs) says when the "browser" really
+// runs a timeout that is due at dueMs.
+function loadOnClock(wakeAt, startMs = 0) {
+  let clock = startMs;
+  let lastId = 0;
+  const pending = new Map();
+  const ctx = {
+    performance: { now: () => clock },
+    setTimeout(fn, ms) {
+      lastId += 1;
+      pending.set(lastId, { fn, dueMs: clock + ms, waitMs: ms });
+      return lastId;
+    },
+    clearTimeout: (id) => pending.delete(id),
+  };
+  vm.runInNewContext(sourceCode, ctx);
+  return {
+    ctx,
+    now: () => clock,
+    waits: () => [...pending.values()].map((timeout) => timeout.waitMs),
+    advance: (ms) => (clock += ms),
+    runNext() {
+      const [id, next] = [...pending].sort((a, b) => a[1].dueMs - b[1].dueMs)[0];
+      pending.delete(id);
+      clock = Math.max(clock, wakeAt(next.dueMs));
+      next.fn();
+    },
+  };
+}
+
+// Repeatable values in [0, 1).
+function seededRandom(seed) {
+  let state = seed;
+  return () => (state = (state * 16807) % 2147483647) / 2147483647;
+}
+
+test("the wait after a late tick is the delay minus the lateness, made up by at most min(50 ms, delay / 2)", () => {
+  for (const [delay, lateMs, wait] of [
+    [100, 0, 100], [100, 49, 51], [100, 50, 50], [100, 51, 50], [100, 10000, 50],
+    [40, 19, 21], [40, 20, 20], [40, 21, 20],
+    [1500, 49, 1451], [1500, 50, 1450], [1500, 51, 1450],
+    [1000, -1, 1001], // a tick that runs early keeps its place too
+    [2147483647, -5, 2147483647], [2147483647, 9000, 2147483597], // never above the native limit
+  ]) {
+    const clock = loadOnClock((dueMs) => dueMs + lateMs);
+    new clock.ctx.SuperInterval(() => {}, delay);
+    clock.runNext();
+    assert.deepEqual(clock.waits(), [wait], `delay ${delay}, ${lateMs} ms late`);
+  }
+});
+
+test("in a hidden tab that wakes timers once a second or once a minute, an interval misses no wake-up", () => {
+  for (const [delay, beatMs] of [[1000, 1000], [2000, 1000], [5000, 1000], [60000, 60000], [1000, 60000]]) {
+    for (let phase = 0; phase < 10; phase += 1) {
+      const random = seededRandom(100 + phase);
+      const wakeAt = (dueMs) => Math.ceil(dueMs / beatMs) * beatMs + random() * 45;
+      const clock = loadOnClock(wakeAt, 7 + (phase * beatMs) / 10);
+      const wakeUps = [];
+      new clock.ctx.SuperInterval(() => wakeUps.push(Math.floor(clock.now() / beatMs)), delay);
+      for (let i = 0; i < 50; i += 1) {
+        clock.runNext();
+      }
+      const every = Math.max(1, delay / beatMs);
+      const steps = new Set(wakeUps.slice(1).map((wakeUp, i) => wakeUp - wakeUps[i]));
+      assert.deepEqual([...steps].filter((step) => step !== every), [], `delay ${delay}, beat ${beatMs}, phase ${phase}`);
+    }
+  }
+});
+
+test("a wake-up more than 50 ms past the browser's beat costs one beat, then the interval recovers", () => {
+  const clock = loadOnClock((dueMs) => {
+    const beat = Math.ceil(dueMs / 1000);
+    return beat * 1000 + (beat === 5 ? 80 : 3);
+  }, 7);
+  const beats = [];
+  new clock.ctx.SuperInterval(() => beats.push(Math.floor(clock.now() / 1000)), 1000);
+  for (let i = 0; i < 8; i += 1) {
+    clock.runNext();
+  }
+  assert.deepEqual(beats, [2, 3, 4, 5, 7, 8, 9, 10]);
+});
+
+test("on a busy page an interval keeps close to its rate, and ticks stay at least half a delay apart", () => {
+  const random = seededRandom(4242);
+  const clock = loadOnClock((dueMs) => {
+    const time = dueMs + random() * 16;
+    const block = Math.floor(time / 300) * 300; // the page is blocked for 120 ms in every 300 ms
+    return time < block + 120 ? block + 120 + random() * 2 : time;
+  }, 3);
+  const tickTimes = [];
+  new clock.ctx.SuperInterval(() => tickTimes.push(clock.now()), 100);
+  for (let i = 0; i < 1000; i += 1) {
+    clock.runNext();
+  }
+  const gaps = tickTimes.slice(1).map((time, i) => time - tickTimes[i]);
+  assert.ok(Math.min(...gaps) >= 50, `shortest gap ${Math.min(...gaps)}`);
+  const average = (tickTimes[999] - tickTimes[0]) / 999;
+  assert.ok(average >= 99.9 && average < 102, `average gap ${average}`);
+});
+
+test("inside a very late interval tick, pause, resume, restart, and a throw keep one correct next tick", () => {
+  const late = (callback) => {
+    const clock = loadOnClock((dueMs) => dueMs + 300);
+    const iv = new clock.ctx.SuperInterval(function () {
+      callback(this, clock);
+    }, 100);
+    return { clock, iv };
+  };
+
+  const paused = late((iv) => iv.pause());
+  paused.clock.runNext();
+  assert.equal(paused.iv.remainingTime, 50);
+  assert.deepEqual(paused.clock.waits(), []);
+  paused.iv.resume();
+  assert.deepEqual(paused.clock.waits(), [50]);
+
+  const pausedTooLate = late((iv, clock) => {
+    clock.advance(80); // the next tick is already due when pause() runs
+    iv.pause();
+  });
+  pausedTooLate.clock.runNext();
+  assert.equal(pausedTooLate.iv.remainingTime, 0);
+
+  const pausedAndResumed = late((iv) => {
+    iv.pause();
+    iv.resume();
+  });
+  pausedAndResumed.clock.runNext();
+  assert.deepEqual(pausedAndResumed.clock.waits(), [50]);
+
+  const restarted = late((iv) => iv.restart());
+  restarted.clock.runNext();
+  assert.deepEqual(restarted.clock.waits(), [100]);
+
+  const throwing = late(() => {
+    throw new Error("from the callback");
+  });
+  for (let i = 0; i < 3; i += 1) {
+    assert.throws(() => throwing.clock.runNext(), /from the callback/);
+    assert.deepEqual(throwing.clock.waits(), [50]);
+  }
 });
 
 test("the catch-up tick after resume() follows the same late-tick rule, and pause() inside it saves the real time left", (t) => {

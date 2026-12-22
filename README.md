@@ -305,8 +305,9 @@ When a timer's callback throws, SuperTimeout does not catch the error, just as n
 
 ### How `SuperInterval` keeps time
 `SuperInterval` keeps its own schedule instead of using `setInterval`, so it behaves the same in every browser and in Node. Each tick is due one `delay` after the previous tick was due:
-* A tick that runs a little late, by no more than 50 ms (or half the delay, if that is smaller), counts as normal timer imprecision. The next tick comes that much sooner, so the interval keeps its rate.
-* A tick that runs later than that, for example after a slow callback or while the page is busy, restarts the schedule. The next tick comes a full `delay` after it, and later ticks move back. Missed ticks are never fired in a burst.
+* A tick that runs late makes up for it: the next tick comes that much sooner, so the interval keeps its rate. It makes up for at most 50 ms (or half the delay, if that is smaller).
+* Lateness beyond that, for example after a slow callback or while the page is busy, pushes the later ticks back. Missed ticks are never fired in a burst.
+* So the wait after a late tick can be up to 50 ms shorter than `delay`, or half of it for delays up to 100 ms. On a busy page, the ticks of a short interval can come unevenly.
 
 The 50 ms limit is fixed: there is no setting to change it.
 
@@ -321,7 +322,7 @@ Remaining time is measured with `performance.now()`, or `Date.now()` where `perf
 Both timer types run on the browser's or Node's own `setTimeout`, so they can never fire sooner or more precisely than it allows:
 * **Short delays have a minimum.** Once timers have been set from inside timer callbacks a few times in a row, browsers wait at least about 4 ms, even for a shorter delay (on Windows, sometimes closer to 16 ms). Every `SuperInterval` tick is set from inside the previous one, so an interval with a delay under 4 ms ticks about every 4 ms at most. Node has no such rule, but waits at least 1 ms.
 * **Timers run a little late.** On Windows, timers in Chrome, Edge, and Node often run up to about 16 ms late. With a delay of 32 ms or more, `SuperInterval` catches up lateness this small, so it does not add up over many ticks. With a shorter delay, a tick that late can be more than half the delay late, which restarts the schedule (see the rule above).
-* **Hidden tabs slow timers down.** While a tab is hidden, browsers run its timers about once a second at most. After a while hidden, Chrome and Edge can slow repeating timers, including the native `setInterval` and every `SuperInterval`, to once a minute. Mobile browsers may stop a background tab completely. A `SuperTimeout` then fires late. A `SuperInterval` ticks as often as the browser lets it and does not fire the missed ticks when the tab is shown again.
+* **Hidden tabs slow timers down.** While a tab is hidden, browsers run its timers about once a second at most. After a while hidden, Chrome and Edge can slow repeating timers, including the native `setInterval` and every `SuperInterval`, to once a minute. Mobile browsers may stop a background tab completely. A `SuperTimeout` then fires late. A `SuperInterval` normally ticks about as often there as the native `setInterval`, except with a delay above a second that is not a whole number of seconds: with 1500 ms, it ticks about every 2 seconds. The missed ticks are not fired when the tab is shown again.
 * **Only one callback runs at a time.** A page or a worker runs one piece of JavaScript at a time, so a slow callback, or any other long task, delays every timer that falls due meanwhile.
 
 While a timer is overdue, its `remainingTime` reads `0` until the callback runs.

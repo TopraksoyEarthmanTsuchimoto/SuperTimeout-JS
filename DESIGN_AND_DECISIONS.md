@@ -341,6 +341,8 @@ Record each accepted choice here so later work does not re-litigate it.
 
 ### 2026-12-21 — `SuperInterval` keeps its own schedule, with drift correction and a `min(50 ms, delay / 2)` tolerance
 
+*(Amended on 2026-12-22: a tick later than the tolerance no longer restarts the schedule with a full `delay`; see “A late `SuperInterval` tick always makes up for its lateness, within the tolerance”. The claim below that a hidden tab's tick rate equals native was wrong in general.)*
+
 - **Choice:**
   - `SuperInterval` stops using the native `setInterval`. It schedules every tick with its own `setTimeout`, so `remainingTime` and pause / resume describe when the library's next tick will actually run, the same way in every engine.
   - **Due times.** Every tick has a due time: the previous tick's due time plus `delay`. The first tick, and the catch-up tick after `resume()`, are due `remainingTime` after the start or resume.
@@ -730,6 +732,28 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** None.
 - **Why:** The owner's choice after weighing the options above. The loop's correctness can be tested closely, but its API shape is the part most likely to need changes once games use it, and the label keeps that from forcing a major version on the core.
 - **Consequence:** Users who accept any 2.x (`^2.1.0`) may get a changed `FrameLoop` in an update; the README and CHANGELOG say so plainly.
+
+### 2026-12-22 — A late `SuperInterval` tick always makes up for its lateness, within the tolerance
+
+- **Choice:**
+  - After a late tick, the next one is due `delay − min(lateness, tolerance)` later, with the same tolerance as before, `min(50 ms, delay / 2)`. Lateness beyond the tolerance pushes later ticks back. Missed ticks still never fire in a burst.
+  - This amends the 2026-12-21 rule, under which a tick later than the tolerance was followed by a full `delay`.
+  - A tick that runs slightly early keeps its place in the schedule, as before.
+- **Alternatives considered:**
+  - Keeping the rule and documenting the slowdown.
+  - Restarting with `delay − min(50 ms, delay / 20)`: the same result in hidden tabs and less change at short delays, but a second constant, and still a jump between a tick 50 ms late and one 51 ms late.
+  - Staying on the original grid, like Chrome's native `setInterval`: also handles delays such as 1500 ms, but gave gaps of 5 ms at a 100 ms delay, and about half rate at some start times.
+  - Using page visibility: not possible in the core, which uses no DOM APIs.
+- **Compatibility impact:** None within the floor. Behavior changes, in visible tabs too:
+  - After a very late tick, the next can come up to 50 ms sooner than `delay`, or after half the delay for delays up to 100 ms. The old rule already allowed waits that short after a tick just inside the tolerance.
+  - In a simulated very busy page (blocked for 120 ms in every 300 ms), a 100 ms interval kept 998 of 1000 ticks instead of 666, but 17% of the gaps were under 60 ms.
+- **Why:**
+  - On the owner's Windows 7 PC (Chrome 109), a 1000 ms interval in a hidden tab fell to one tick every 2 s. Chrome and Edge wake a hidden tab's timers on a fixed beat, and a full `delay` counted from just after one beat always misses the next. The measurements are in `BUG_HUNT_FINDINGS.md`.
+  - One continuous rule with no new constant. Reviewed by Codex, which agreed and asked that the visible-tab change be documented as a change in behavior.
+- **Consequence:**
+  - Known limits: in a hidden tab, delays that are not whole seconds can still tick less often than native (1500 ms: about 74% of its ticks), and a wake-up more than 50 ms past its beat costs one beat.
+  - Three tests changed and five were added.
+  - The floor devices run the check page again, because the shipped file changed.
 
 ---
 

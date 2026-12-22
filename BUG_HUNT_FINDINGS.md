@@ -41,12 +41,22 @@ Remaining cases (both resolved):
   - Over 60 s, a 100 ms `SuperInterval` ticked 599–600 times with at most 2.7 ms of drift, matching Chrome's and Edge's native `setInterval` and removing Firefox's native drift (about 170 ms).
   - After a 250 ms callback, the next tick came 99–116 ms later in every engine. After a 150 ms callback, the tick that follows is about 50 ms late, right at the tolerance: Chrome and Edge restarted the schedule (103–113 ms), and Firefox's precise timers once landed just inside it and caught up (49 ms), as the rule says.
   - `remainingTime` read inside a tick was within 17 ms of when the next tick really came in Chrome and Edge (median 6–8 ms, the Windows timer granularity), and within 8 ms in Firefox (median 0).
-  - In a hidden tab (150 s), the library's tick counts matched native `setInterval` every 30 s in all three browsers, including Chrome's and Edge's drop to one tick per minute.
+  - In a hidden tab (150 s), the library's tick counts matched native `setInterval` every 30 s in all three browsers, including Chrome's and Edge's drop to one tick per minute. *(Corrected on 2026-12-22: this held only for the one interval measured. See the next finding.)*
 
   Six tests cover it, simulating late ticks with Node's fake timers.
 - **The catch-up tick after `resume()`.** The library starts a fresh native interval when the catch-up callback finishes, so a slow catch-up callback shifts every later tick by its running time. `remainingTime` stays accurate there, but the schedule differs from an interval that was never paused. **Resolved on 2026-12-21:** the native interval now starts when the catch-up tick begins, before its callback (see the next finding). Later the same day the catch-up tick joined the regular tick path of the library's own schedule. The test “a slow catch-up callback does not shift the ticks after it” covers it.
 
 Browser versions near the floor (Chrome 96 / Firefox 115) were not measured.
+
+### Medium — In a hidden tab, an interval could skip every other wake-up (resolved)
+
+Found 2026-12-22 on the owner's Windows 7 PC with Chrome 109.0.5414.120. In a hidden tab, a 1000 ms `SuperInterval` ran at its rate for about 45 s and then every 2 s, until Chrome slowed the tab to one tick per minute.
+
+Cause: Chrome and Edge wake a hidden tab's timers on a fixed beat, once a second and later once a minute. A tick more than 50 ms late used to restart the schedule with a full `delay` from when it ran. A tick that ran a few ms after a beat was then due a few ms after the next beat, missed it, and waited for the one after. Measured with ten intervals started 100 ms apart, 54 s in a hidden tab, headless on Windows 11: mostly 52 ticks in Chrome 159 against 55 for native `setInterval`, and 48–49 in Edge 159 against 54. In a simulated strict beat, a 1000 ms interval, and a 60 s interval on the once-a-minute beat, ran at half rate. Firefox 162 did not show it.
+
+Relevant code: `supertimeout.js`, `[kBeginTick]()`.
+
+Status: Fixed on 2026-12-22. A late tick now always makes up for its lateness, by at most `min(50 ms, delay / 2)` (see `DESIGN_AND_DECISIONS.md`, “A late `SuperInterval` tick always makes up for its lateness, within the tolerance”). The same measurement gave 44 ticks against 44 native in Chrome 159 and Edge 159 over 44 s. Five new tests cover the rule, the hidden-tab beats, and a busy page. Rerun on the same Windows 7 PC with Chrome 109.0.5414.120, 236 s in a hidden tab: 61 ticks, against 33 for the browser's own `setInterval` started at the same moment, which itself ran every 2 s until the slowdown to one tick per minute.
 
 ### Medium — Pausing inside an interval callback saved 0 ms, so the next tick came a period early (resolved)
 

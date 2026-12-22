@@ -26,7 +26,7 @@
   }
 
   const MAX_DELAY_MS = 2147483647; // 32-bit signed int limit used by native setTimeout/setInterval
-  // An interval tick this late or less is caught up; capped at delay / 2 per timer.
+  // The most lateness an interval tick makes up for; capped at delay / 2 per timer.
   const LATE_TICK_TOLERANCE_MS = 50;
   const activeTimers = new Set();
 
@@ -336,13 +336,13 @@
     }
 
     // Starts the next interval period before the callback runs and returns the wait until its tick.
-    // The next tick is due one delay after this one was due; a tick later than the tolerance
-    // restarts the schedule from when it ran.
+    // The next tick is due one delay after this one was due; lateness beyond the tolerance pushes
+    // it back. A full restart after a late tick would skip every other wake-up in a hidden tab.
     [kBeginTick](tickTime) {
       const lateness = tickTime - (this.#startTime + this.#remainingTime);
       const tolerance = Math.min(LATE_TICK_TOLERANCE_MS, this.#delay / 2);
       this.#startTime = tickTime;
-      this.#remainingTime = lateness > tolerance ? this.#delay : Math.min(MAX_DELAY_MS, this.#delay - lateness);
+      this.#remainingTime = Math.min(MAX_DELAY_MS, this.#delay - Math.min(lateness, tolerance));
       return this.#remainingTime;
     }
 
