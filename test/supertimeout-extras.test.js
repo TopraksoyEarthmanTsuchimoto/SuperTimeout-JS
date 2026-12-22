@@ -175,9 +175,10 @@ class FakeAudioContext extends FakeTarget {
     this.state = "closed";
     this.send("statechange");
   }
-  // Lets the oldest pending request take effect: the promise settles first, the event comes later.
-  async step(error) {
-    const { state, resolve, reject } = this.#steps.shift();
+  // Lets a pending request take effect, normally the oldest: the promise settles first, the event
+  // comes later. Real browsers can let an older resume() take effect after a newer suspend().
+  async step(error, index = 0) {
+    const [{ state, resolve, reject }] = this.#steps.splice(index, 1);
     if (error) {
       reject(error);
     } else {
@@ -199,7 +200,9 @@ function loadPage({ media = [], svgs = [], animations = [], core = true } = {}) 
   const page = { media, svgs, animations };
   const warnings = [];
   const uncaught = [];
+  const clock = { now: 0 };
   const ctx = {
+    performance: { now: () => clock.now },
     console: { warn: (message) => warnings.push(message) },
     clearTimeout,
     setTimeout: (fn, ms) => setTimeout(() => {
@@ -220,7 +223,7 @@ function loadPage({ media = [], svgs = [], animations = [], core = true } = {}) 
     vm.runInContext(coreSource, ctx);
   }
   vm.runInContext(extrasSource, ctx);
-  return { ctx, page, warnings, uncaught, ...ctx.SuperTimeoutExtras };
+  return { ctx, page, clock, warnings, uncaught, ...ctx.SuperTimeoutExtras };
 }
 
 const cssElement = (names, states) => ({ style: { animationName: names, animationPlayState: states } });
@@ -404,8 +407,16 @@ test("media: a new source during the pause means let go, but a load from just be
   reloadedPausable.pause();
   reloaded.load(); // the same source from the start
   reloaded.deliver();
+  reloaded.readyState = 4; // and it has loaded again
   reloadedPausable.resume();
   assert.equal(reloaded.paused, true);
+
+  const sameTask = new FakeMedia(true);
+  const sameTaskPausable = new MediaPausable(sameTask);
+  sameTaskPausable.pause();
+  sameTask.load(); // for example after changing a child <source>, with no event delivered yet
+  sameTaskPausable.resume();
+  assert.equal(sameTask.paused, true);
 
   const streamed = new FakeMedia(true);
   const streamedPausable = new MediaPausable(streamed);
@@ -423,6 +434,15 @@ test("media: a new source during the pause means let go, but a load from just be
   fresh.deliver();
   freshPausable.resume();
   assert.equal(fresh.paused, false);
+
+  // Still loading when the menu opens, and the app picks another track meanwhile.
+  fresh.load("level3.mp3");
+  fresh.play().catch(() => {});
+  freshPausable.pause();
+  fresh.load("credits.mp3");
+  fresh.deliver();
+  freshPausable.resume();
+  assert.equal(fresh.paused, true);
 });
 
 test("media: seeking to the end during the pause does not start it over", () => {
@@ -573,8 +593,9 @@ test("listeners exist only while the add-on holds something", async () => {
   pausables.forEach((pausable) => pausable.pause());
   assert.deepEqual(counts(), [true, true, true]);
   pausables.forEach((pausable) => pausable.resume());
-  assert.deepEqual(counts(), [false, false, false]);
+  assert.deepEqual(counts(), [false, false, true]); // until the context really runs
   await context.finishSteps();
+  assert.deepEqual(counts(), [false, false, false]);
 
   pausables.forEach((pausable) => pausable.pause());
   await context.finishSteps();
@@ -739,6 +760,95 @@ test("AudioContext: quick pauses and resumes end in the right state in both brow
     await context.finishSteps();
     assert.equal(context.state, "running", browser);
   }
+});
+
+test("AudioContext: an older resume() that takes effect after a new pause does not start the sound", async () => {
+  for (const browser of ["chrome", "firefox"]) {
+    const { clock, AudioContextPausable } = loadPage();
+    const context = new FakeAudioContext(browser);
+    const pausable = new AudioContextPausable(context);
+    pausable.pause();
+    await context.finishSteps();
+    pausable.resume();
+    pausable.pause();
+    assert.equal(context.listeners.length, 1);
+    await context.step(undefined, 1); // the new suspend() first
+    context.deliver();
+    clock.now += 900;
+    await context.step(); // then the older resume()
+    assert.equal(context.state, "running");
+    context.deliver();
+    await context.finishSteps();
+    assert.equal(context.state, "suspended", browser);
+    pausable.resume();
+    await context.finishSteps();
+    assert.equal(context.state, "running", browser);
+
+    // The same, but the pause ends before the late start is stopped: it may simply keep running.
+    pausable.pause();
+    await context.finishSteps();
+    pausable.resume();
+    pausable.pause();
+    await context.step(undefined, 1);
+    await context.step();
+    pausable.resume();
+    await context.finishSteps();
+    assert.equal(context.state, "running", browser);
+  }
+});
+
+test("AudioContext: a start long after a quick change, or after a plain pause, is the app's", async () => {
+  for (const [quick, waitMs] of [[true, 1100], [false, 0]]) {
+    const { clock, AudioContextPausable } = loadPage();
+    const context = new FakeAudioContext();
+    const pausable = new AudioContextPausable(context);
+    pausable.pause();
+    await context.finishSteps();
+    if (quick) {
+      pausable.resume();
+      pausable.pause();
+      await context.finishSteps();
+    }
+    clock.now += waitMs;
+    context.resume(); // by the app
+    await context.finishSteps();
+    assert.equal(context.state, "running");
+    context.calls = [];
+    pausable.resume();
+    assert.deepEqual(context.calls, []);
+  }
+});
+
+test("AudioContext: a resume that reports success before the sound is back still counts as coming back", async () => {
+  const { clock, AudioContextPausable } = loadPage();
+  const context = new FakeAudioContext("firefox");
+  const pausable = new AudioContextPausable(context);
+  pausable.pause();
+  await context.finishSteps();
+  pausable.resume();
+  await context.step();
+  context.events = [];
+  context.state = "suspended"; // Firefox was still busy with an earlier suspend()
+  context.calls = [];
+  pausable.pause();
+  assert.deepEqual(context.calls, ["suspend"]);
+  await context.finishSteps();
+  pausable.resume();
+  await context.finishSteps();
+  assert.equal(context.state, "running");
+
+  // Much later, a suspended context is one the app suspended.
+  pausable.pause();
+  await context.finishSteps();
+  pausable.resume();
+  await context.step();
+  context.events = [];
+  clock.now += 1100;
+  context.state = "suspended";
+  context.calls = [];
+  pausable.pause();
+  pausable.resume();
+  assert.deepEqual(context.calls, []);
 });
 
 test("AudioContext: a state change from outside means let go", async () => {

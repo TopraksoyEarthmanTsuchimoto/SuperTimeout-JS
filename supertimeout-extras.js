@@ -79,6 +79,10 @@
     return own.length > 0 ? own : values;
   }
 
+  // Browsers can start an AudioContext late: when suspend() closely follows resume(), the resume()
+  // may take effect last. For this long, such a start is taken as this add-on's own, not the app's.
+  const LATE_RESUME_MS = 1000;
+
   // Each kind of item: how to pause and resume it, and how to tell that something else changed it
   // since. Events can arrive late, from before the pause, so an event alone proves nothing.
   const MEDIA = {
@@ -94,7 +98,7 @@
     }),
     isAsLeft: (element, { memory }, event) => element.paused && !element.ended &&
       element.src === memory.src && element.srcObject === memory.srcObject &&
-      (event === undefined || event.type !== "emptied" || memory.loading),
+      (memory.loading || (element.readyState > 0 && (event === undefined || event.type !== "emptied"))),
   };
 
   const SVG = {
@@ -132,7 +136,8 @@
     resume: (context) => context.resume(),
     remember: () => null,
     // Until suspend() settles, the state may still read "running".
-    isAsLeft: (context, { pauseSettled }) => context.state === "suspended" || (context.state === "running" && !pauseSettled),
+    isAsLeft: (context, { pauseSettled, lateResumeUntil }) => context.state === "suspended" ||
+      (context.state === "running" && (!pauseSettled || global.performance.now() < lateResumeUntil)),
   };
 
   // One record per item that this add-on has paused or is resuming, however many pausables hold it.
@@ -160,6 +165,10 @@
     }
   }
 
+  function isComingBack(record) {
+    return !record.cameBack && (!record.resumeSettled || global.performance.now() < record.resumedAt + LATE_RESUME_MS);
+  }
+
   // Pauses the item if it is playing, or joins the pause that already holds it.
   // Returns whether holder now holds the item.
   function hold(item, kind, holder) {
@@ -170,7 +179,7 @@
     }
     if (record === undefined || record.resuming) {
       // A resume that has not taken effect yet counts as playing. One that had is judged by the item.
-      const playing = kind.isPlaying(item) || (record !== undefined && !record.cameBack);
+      const playing = kind.isPlaying(item) || (record !== undefined && isComingBack(record));
       if (!playing) {
         if (record !== undefined) {
           forget(item, record);
@@ -187,6 +196,12 @@
     return true;
   }
 
+  function askToPause(item, record) {
+    record.pauseSettled = false;
+    whenSettled(record.kind.pause(item), () => { record.pauseSettled = true; }, () => forget(item, record));
+  }
+
+  // previous is the record of a resume that this pause overtakes, if there is one.
   function pauseItem(item, kind, previous) {
     const record = {
       kind,
@@ -195,20 +210,31 @@
       callbacks: previous !== undefined ? previous.callbacks : new Set(),
       memory: kind.remember(item),
       pauseSettled: false,
+      lateResumeUntil: previous !== undefined ? global.performance.now() + LATE_RESUME_MS : 0,
       resuming: false,
+      resumedAt: 0,
+      resumeSettled: false,
       cameBack: false, // whether the item was already playing again right after resume was called
       onEvent(event) {
-        if (!kind.isAsLeft(item, record, event)) {
+        if (record.resuming) {
+          if (item.state !== "suspended") {
+            forget(item, record); // the AudioContext runs again, or was closed
+          }
+        } else if (!kind.isAsLeft(item, record, event)) {
           forget(item, record);
+        } else if (item.state === "running" && record.pauseSettled) {
+          askToPause(item, record); // an earlier resume() took effect late
         }
       },
     };
-    const result = kind.pause(item);
+    askToPause(item, record);
     records.set(item, record);
+    if (previous !== undefined) {
+      stopListening(item, previous);
+    }
     for (const type of kind.events) {
       item.addEventListener(type, record.onEvent);
     }
-    whenSettled(result, () => { record.pauseSettled = true; }, () => forget(item, record));
     return record;
   }
 
@@ -223,8 +249,11 @@
       forget(item, record);
       return;
     }
-    stopListening(item, record);
+    if (record.kind !== AUDIO_CONTEXT) {
+      stopListening(item, record);
+    }
     record.resuming = true;
+    record.resumedAt = global.performance.now();
     let result;
     try {
       result = record.kind.resume(item);
@@ -232,7 +261,13 @@
       result = Promise.reject(error);
     }
     record.cameBack = record.pauseSettled && record.kind.isPlaying(item);
-    whenSettled(result, () => forget(item, record), (error) => {
+    whenSettled(result, () => {
+      record.resumeSettled = true;
+      // An AudioContext's promise can settle before the sound is back, so its event decides.
+      if (record.kind !== AUDIO_CONTEXT) {
+        forget(item, record);
+      }
+    }, (error) => {
       if (records.get(item) !== record) {
         return; // a newer pause replaced this attempt
       }
