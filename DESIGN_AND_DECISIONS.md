@@ -671,7 +671,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - The first callback comes on a frame the browser delivers, never during `new`, `start()` or `restart()`, and no delay before it is promised.
   - At most one frame request is ever pending; `start()` on a running loop gives the core's one-time warning and changes nothing.
   - Created or started under the global pause or in a paused group, the loop is held with no frame requested until the hold clears, following the logged timer rules. In a hidden tab it stays logically running; the hidden tab is not a hold.
-  - Creating a loop where `requestAnimationFrame` or `cancelAnimationFrame` is missing throws an error that names the missing function. Only their existence is checked at creation; whether they behave correctly is what the browser and device checks cover.
+  - Creating a loop where `requestAnimationFrame` or `cancelAnimationFrame` is missing throws an error that names the missing function. Only their existence is checked at creation; whether they behave correctly is what the browser and device checks cover. *(Refined on 2026-12-22: see “`FrameLoop` makes one trial frame request before the first loop”.)*
 - **Alternatives considered:**
   - Stopped by default, so every loop needs `start()`: the only class in the library that would differ, and `createStopped()` already covers loops that wait for assets.
 - **Compatibility impact:** None.
@@ -718,7 +718,7 @@ Record each accepted choice here so later work does not re-litigate it.
 
 - **Choice:**
   - `FrameLoop` works in dedicated Web Workers, documented and tested, because drawing in a worker is how older phones get the most frames per second.
-  - It looks up `requestAnimationFrame` on `globalThis`, never `window`. In shared workers, service workers, and workers started by another worker in Chromium, creating a loop throws the error that names the missing function.
+  - It looks up `requestAnimationFrame` on `globalThis`, never `window`. In shared workers, service workers, and workers started by another worker in Chromium, creating a loop throws the error that names the missing function. *(Refined on 2026-12-22: in Chromium's workers started by another worker, the function exists but throws; see “`FrameLoop` makes one trial frame request before the first loop”.)*
   - A worker has its own copy of the library, so the page's `pauseAllSuperTimers()` does not reach a loop in a worker; the app sends the worker a message.
   - In a worker, creating the page scan or an adapter throws a clear error; loading the file never throws.
   - The README gets an “In a Web Worker” note.
@@ -825,6 +825,19 @@ Record each accepted choice here so later work does not re-litigate it.
   - If the app starts an `AudioContext` itself within that second, the add-on suspends it until the pause ends.
   - The app's own `pause()` on something the add-on already paused still gives no signal, so the add-on resumes it. The detailed README will state this limit, with the workaround of pausing again right after the resume.
   - The tests cover each rule, with stand-ins that copy the measured order of events in Chrome and in Firefox.
+
+### 2026-12-22 — `FrameLoop` makes one trial frame request before the first loop
+
+- **Choice:**
+  - Before the first `FrameLoop` is created, the add-on requests one frame and cancels it at once. If that throws, creating the loop throws an error that says `requestAnimationFrame()` does not work here, with the browser's own message.
+  - After one success the trial is not repeated.
+  - That both functions exist is still checked first, at every creation.
+- **Alternatives considered:**
+  - Checking only that the functions exist, as logged before: see Why.
+  - Letting the core undo a start whose frame request throws: more code in the core for a case the add-on can rule out first.
+- **Compatibility impact:** None. On a normal page the trial frame never runs.
+- **Why:** Measured in headless Chrome 159 and Edge 159: in a worker started by another worker, `requestAnimationFrame` exists but throws when called. The error came only after the core had registered the loop as running, so a broken timer stayed behind and a later `resumeAllSuperTimers()` would have thrown. In Firefox 162 such a worker can run a loop.
+- **Consequence:** Chrome 106 and 109 are checked for this case at the second device visit.
 
 ---
 
