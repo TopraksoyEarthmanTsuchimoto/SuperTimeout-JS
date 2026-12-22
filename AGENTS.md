@@ -182,4 +182,4 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 - [.github/workflows/test.yml](.github/workflows/test.yml) — runs the tests on GitHub (Node 22, 24, 26) for every push and pull request.
 - [supertimeout_example.html](supertimeout_example.html) — timeout demo.
 - [superinterval_example.html](superinterval_example.html) — interval demo.
-- [older_version.html](older_version.html) — historical prototype; not the current API.
+- [archive/older_version.html](archive/older_version.html) — historical prototype; not the current API.

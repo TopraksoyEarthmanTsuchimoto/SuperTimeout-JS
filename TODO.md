@@ -229,7 +229,7 @@ Without this section, the bug fixes will regress.
 - [ ] **Demos**
   - Exercise the edge cases above, not only happy-path buttons.
   - Remove or gate Google Analytics if this is a library repo, not a marketing site. *(Nothing left to do: on 2026-12-22, no file in the repository contained any analytics.)*
-  - `older_version.html` is a prototype. Move it out of the root (e.g. `history/`) or delete it so it is not confused with the current API.
+  - Done (2026-12-22): `older_version.html`, a prototype, moved from the root to `archive/`, so that it is not confused with the current API.
 
 ---
 
