@@ -102,6 +102,7 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
   - Frame loop designed (2026-12-22, logged in the six `FrameLoop` entries of `DESIGN_AND_DECISIONS.md`): `FrameLoop` (name confirmed) is a real super timer through an internal, versioned core hook; it starts at once, with `createStopped()` for a loop that waits; its callback gets `frame.delta` and `frame.runTime`, with `maxDelta` 100 ms by default; errors and control inside the callback follow `SuperInterval`; it supports dedicated Web Workers; it is labeled experimental in 2.1.0.
   - Still to do, in order:
     - Build the core's internal hook and delay-free mode (core work in 2.1.0; needs the owner's go-ahead), `supertimeout-extras.js`, `supertimeout-extras.d.ts` with its type check, and `test/supertimeout-extras.test.js` (each new file needs a yes when building), then the README section (including “In a Web Worker”, the experimental label, the `maxDelta` simulation-clock note and a fixed-step recipe) and the CHANGELOG entry.
+    - In both README files, mention the add-on, and reword the detailed one's “It is one file with no dependencies”.
     - Run the add-on's checks as logged in “Add-on testing”: current headless Chrome, Edge and Firefox (page and dedicated worker), then the owner's Windows 7 PC and old Android phone.
 
 ---
@@ -191,6 +192,7 @@ Without this section, the bug fixes will regress.
   - Replace “chain of timeouts” examples with patterns that survive pause-all (including the restart-in-callback case once fixed).
   - Keep the freeze/CSS/media warning near the top.
   - Done (2026-12-21): one README with a quick start, the guide, an API reference in tables (from `supertimeout.d.ts`, with return values and what throws an error), timing, browser and Node support, versioning, and the license (decision logged in `DESIGN_AND_DECISIONS.md`, “README as a product page”). “What it pauses, and what it doesn't” stays at the top. The chain example stays, with why it follows pause-all, next to new examples for repeating with `this.restart()` and for chains in a group. Every new example was run against `supertimeout.js` with Node's fake timers, and the `this.restart()` gap was also measured with real timers. Every statement the decision log requires of the README was checked to be present, and every internal link resolves. The install section stays provisional until the 2.0.0 release (pinned CDN link) and packaging (`import` / `require`).
+  - Split (2026-12-22): the detailed README is now `README_IF_YOU_NEED_ALL_THE_DETAILS.md`, behind a short `README.md` for beginners (decision logged in `DESIGN_AND_DECISIONS.md`, “A short README for beginners in front of the detailed one”).
 
 - [ ] **Demos**
   - Exercise the edge cases above, not only happy-path buttons.

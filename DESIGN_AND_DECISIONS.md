@@ -478,6 +478,8 @@ Record each accepted choice here so later work does not re-litigate it.
 
 ### 2026-12-21 — README as a product page: one file, and what it promises about browsers, Node, and the license
 
+*(Amended on 2026-12-22: this README is now `README_IF_YOU_NEED_ALL_THE_DETAILS.md`, behind a short `README.md`; see “A short README for beginners in front of the detailed one”.)*
+
 - **Choice:**
   - **One README**, holding the guide, an API reference in tables (built from `supertimeout.d.ts`, with return values and what throws), and the detailed rules. No separate `docs/` file.
   - **Browser support, as stated in the README:**
@@ -754,6 +756,23 @@ Record each accepted choice here so later work does not re-litigate it.
   - Known limits: in a hidden tab, delays that are not whole seconds can still tick less often than native (1500 ms: about 74% of its ticks), and a wake-up more than 50 ms past its beat costs one beat.
   - Three tests changed and five were added.
   - The floor devices run the check page again, because the shipped file changed.
+
+### 2026-12-22 — A short README for beginners in front of the detailed one
+
+- **Choice:**
+  - The product-page README is renamed to `README_IF_YOU_NEED_ALL_THE_DETAILS.md`. It stays the one place for the exact API, the supported environments, and the detailed rules.
+  - A new, short `README.md` shows what `supertimeout.js` does to teenagers and to beginner and intermediate developers, and links to the detailed file.
+  - The short page always keeps two facts: `supertimeout.js` pauses only super timers, and the license is source-available, not open source.
+  - It does not promise “one file, nothing else to install”, because an optional add-on is planned for 2.1.0.
+  - In this log and in `TODO.md`, “the README” in entries up to this one means the detailed file.
+- **Alternatives considered:**
+  - Keeping one README: about 5,400 words, too much for someone who only wants to know what the library does.
+  - The shorter file name `README_ALL_THE_DETAILS.md`.
+- **Compatibility impact:** None. Documentation only.
+- **Why:** The owner's proposal: a brief first page for beginners, with nothing removed for readers who need the details.
+- **Consequence:**
+  - Outside links to sections of the old `README.md` now open the short page.
+  - Changes to behavior, support, or the license are checked against both files.
 
 ---
 

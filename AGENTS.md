@@ -142,7 +142,8 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 ### Guidance and product documentation
 
 - [AGENTS.md](AGENTS.md) — contributor instructions and compatibility rules (this file).
-- [README.md](README.md) — user-facing usage, installation, and behavior notes.
+- [README.md](README.md) — short introduction for beginners; keep it brief and link to the detailed README.
+- [README_IF_YOU_NEED_ALL_THE_DETAILS.md](README_IF_YOU_NEED_ALL_THE_DETAILS.md) — the detailed README: user-facing usage, installation, API reference, and behavior notes.
 - [DESIGN_AND_DECISIONS.md](DESIGN_AND_DECISIONS.md) — confirmed compatibility and design decisions.
 - [TODO.md](TODO.md) — backlog and suggested order; not a mandate.
 - [CHANGELOG.md](CHANGELOG.md) — release history and unreleased changes.
