@@ -38,13 +38,19 @@ interface SuperPausable {
 /** Callback for a timer: `this` is the timer, and the extra constructor arguments are passed on every call. */
 type SuperTimerCallback<Timer, A extends unknown[]> = (this: Timer, ...args: A) => void;
 
+/** What follows the global pause by itself. An interface, so that supertimeout-extras.d.ts can add its frame loop. */
+interface SuperGlobalPauseFollowers {
+  timeout: SuperTimeout;
+  interval: SuperInterval;
+}
+
 /**
  * Rejects timers and groups, which the global pause functions throw on, also when they are only one
  * possibility in a union. `any` passes.
  */
 type SuperGlobalPausableItem<T> =
   0 extends 1 & T ? T
-  : [Extract<T, SuperTimer>] extends [never]
+  : [Extract<T, SuperGlobalPauseFollowers[keyof SuperGlobalPauseFollowers]>] extends [never]
     ? [Extract<T, SuperTimerGroup>] extends [never]
       ? T
       : "Pause-all must not release a group's pause; pass a pausable, not a SuperTimerGroup"

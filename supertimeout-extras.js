@@ -409,6 +409,20 @@
     return core;
   }
 
+  // The core compares frame times with performance.now(). In Chrome 106's workers, frame times count
+  // from when the device started instead. If the two are far apart, this is what to add to a frame time:
+  // the smallest difference seen, because a callback runs a little after its frame's time.
+  const OTHER_CLOCK_MS = 1000;
+  let clockShift = 0;
+
+  function onPerformanceClock(frameTime) {
+    const difference = global.performance.now() - frameTime;
+    if (Math.abs(difference - clockShift) > OTHER_CLOCK_MS || (clockShift !== 0 && difference < clockShift)) {
+      clockShift = difference;
+    }
+    return frameTime + clockShift;
+  }
+
   let framesWork = false;
 
   function requireFrames() {
@@ -462,7 +476,7 @@
       let runTime = 0;
       return getCore().createTimer(new.target, callback, {
         name: "FrameLoop",
-        request: (tick) => global.requestAnimationFrame(tick),
+        request: (tick) => global.requestAnimationFrame((time) => tick(onPerformanceClock(time))),
         cancel: (id) => global.cancelAnimationFrame(id),
         // runningMs leaves out every pause, and is null on the first frame after a start.
         argument(runningMs) {

@@ -583,7 +583,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Alternatives considered:**
   - Setting inline `animation-play-state` on elements, and the API only for the rest: it writes into the app's inline styles (frameworks can overwrite them on re-render and restart the animation mid-hold), must restore earlier values and comma lists, loses to `!important` rules, and cannot reach `::before` / `::after`, so it needs the API there anyway.
   - Undoing the override with `cancel()`: removes or restarts the animation's effect.
-- **Compatibility impact:** Measured on 2026-12-21 in headless Chrome 159, Edge 159 and Firefox 162, all three identical: `document.getAnimations()` includes `::before` animations; once `pause()` and `play()` have been called on a CSS animation, `animation-play-state` no longer pauses it; a CSS pause the app sets during the add-on's hold is lost if the add-on just calls `play()`; inline `animation-play-state` on an element does not pause its `::before` animation; `finish()` on a paused animation gives `"finished"` and fires `finish`. Whether Chrome 96 and Firefox 115 behave the same is still to be checked.
+- **Compatibility impact:** Measured on 2026-12-21 in headless Chrome 159, Edge 159 and Firefox 162, all three identical: `document.getAnimations()` includes `::before` animations; once `pause()` and `play()` have been called on a CSS animation, `animation-play-state` no longer pauses it; a CSS pause the app sets during the add-on's hold is lost if the add-on just calls `play()`; inline `animation-play-state` on an element does not pause its `::before` animation; `finish()` on a paused animation gives `"finished"` and fires `finish`. Whether Chrome 96 and Firefox 115 behave the same is still to be checked. *(Checked on 2026-12-22 on real devices: in Chrome 106, Chrome 109, and Firefox 115, `animation-play-state` no longer controls such an animation either. Chrome 96 has not been run.)*
 - **Why:** One method covers CSS animations, pseudo-elements, transitions and `element.animate()`, and it never writes into the app's styles. The override is the cost; detecting a CSS pause by its change and documenting the override keep it graceful. Reviewed by Codex, which also chose this option.
 - **Consequence:** After the add-on has paused and resumed a CSS animation, the app controls that animation through the Animation API or the add-on, not `animation-play-state`.
 
@@ -684,7 +684,7 @@ Record each accepted choice here so later work does not re-litigate it.
   - The callback is called as `callback.call(loop, frame)`: `this` is the loop, and it receives one `frame` object, new for each callback and read-only in the types (not frozen at runtime), so fields can be added later.
   - **`frame.delta`:** active milliseconds since the previous callback, with every hold removed (own, global, group), then capped at `maxDelta`. It is 0 on the first callback after creation, `start()` from idle, or `restart()`, and never negative. A resume needs no special rule: the delta after it is only the running time on both sides of the hold.
   - **`frame.runTime`:** the loop's own clock, the sum of the deltas. It starts at 0 at creation, at `start()` from idle and at `restart()`, and is kept across a normal resume.
-  - Measured with the `requestAnimationFrame` timestamp between frames and `performance.now()` where a hold starts or ends; tiny negative results are clamped to 0. `Date.now()` is never used.
+  - Measured with the `requestAnimationFrame` timestamp between frames and `performance.now()` where a hold starts or ends; tiny negative results are clamped to 0. `Date.now()` is never used. *(Refined on 2026-12-22: frame times on another clock are corrected first; see “`FrameLoop` corrects frame times that are on another clock”.)*
   - **`maxDelta` option, default 100 ms:** a delta above it is reported as `maxDelta`, so the first callback after a hidden tab or on a very slow device does not make a game jump. It must be a positive number or `Infinity`.
   - Constructors: `new FrameLoop(callback, options?)` and `FrameLoop.createStopped(callback, options?)`, with options checked strictly and typo hints, like the core's `resume()` options. No extra callback arguments.
   - Left out for now, and addable later without breaking anything: the browser's own frame timestamp and a frame counter.
@@ -838,6 +838,22 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** None. On a normal page the trial frame never runs.
 - **Why:** Measured in headless Chrome 159 and Edge 159: in a worker started by another worker, `requestAnimationFrame` exists but throws when called. The error came only after the core had registered the loop as running, so a broken timer stayed behind and a later `resumeAllSuperTimers()` would have thrown. In Firefox 162 such a worker can run a loop.
 - **Consequence:** Chrome 106 and 109 are checked for this case at the second device visit.
+
+### 2026-12-22 — `FrameLoop` corrects frame times that are on another clock
+
+- **Choice:**
+  - `FrameLoop` still measures with the browser's frame times and `performance.now()`. If the two are more than a second apart, the add-on takes them to be on different clocks and corrects the frame times by the difference.
+  - The difference used is the smallest one seen, because a callback always runs a little after its frame's time. The frames keep their own even spacing.
+  - Where the two clocks agree, frame times are used exactly as the browser gives them.
+- **Alternatives considered:**
+  - Using `performance.now()` for every frame: simpler, but it adds the delay of each callback to `frame.delta` (up to about 17 ms on the owner's phone), and old phones are where steady frames matter most.
+  - Detecting the browser by its version: fragile.
+  - Documenting it: every game in a worker on such a browser would jump after each pause.
+- **Compatibility impact:** Fixes a failure within the floor. In dedicated workers, Chrome 106 on Android 6 counts frame times from the device's start (measured 414,055,573 ms away from `performance.now()`). Chrome 109 on Windows 7 is right. A web platform test that Firefox took over names Chromium bug 1236113 and a fix from late 2022; the exact version was not confirmed.
+- **Why:** On the owner's phone, the paused time was not left out of `frame.delta` in a worker. `maxDelta` hid most of it, so a game would have jumped by 100 ms after every pause. With the correction, the times on the same phone were within 6 ms of the clock over 20 random pauses.
+- **Consequence:**
+  - If a page blocks for more than a second inside a frame, the correction switches on in a good browser too. It then adds only the smallest delay seen, normally a few milliseconds, and the total stays right.
+  - Clocks less than a second apart are not noticed. No browser in the floor is known to do that.
 
 ---
 

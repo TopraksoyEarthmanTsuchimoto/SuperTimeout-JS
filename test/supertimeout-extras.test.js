@@ -1071,13 +1071,17 @@ function loadFrames({ order = [coreSource, extrasSource], core } = {}) {
     requests,
     warnings,
     FrameLoop: ctx.SuperTimeoutExtras.FrameLoop,
-    frame(ms = 16) {
+    // lateMs: how long after the frame's own time its callbacks run. frameClock: what the browser
+    // adds to that time when it counts from another moment than performance.now().
+    frame(ms = 16, lateMs = 0, frameClock = 0) {
       clock.now += ms;
+      const time = clock.now + frameClock;
+      clock.now += lateMs;
       for (const id of [...requests.keys()]) {
         const fn = requests.get(id);
         if (fn) {
           requests.delete(id);
-          fn(clock.now);
+          fn(time);
         }
       }
     },
@@ -1346,5 +1350,57 @@ test("where requestAnimationFrame exists but fails, FrameLoop says so and leaves
   const loop = new FrameLoop(() => (calls += 1));
   frame();
   assert.equal(calls, 1);
+  loop.clear();
+});
+
+test("FrameLoop leaves pauses out where frame times count from another moment, as in Chrome 106's workers", () => {
+  const { clock, FrameLoop, frame } = loadFrames();
+  const sinceBoot = 414055573; // as measured on an Android 6 phone
+  const deltas = [];
+  const loop = new FrameLoop(({ delta }) => deltas.push(delta), { maxDelta: Infinity });
+  // Callbacks run 9, 2, 0, and 5 ms after the frame's time; the frames themselves are 16 ms apart.
+  frame(16, 9, sinceBoot);
+  frame(7, 2, sinceBoot);
+  frame(14, 0, sinceBoot);
+  for (const lateMs of [5, 1, 12, 0, 3]) {
+    frame(16, lateMs, sinceBoot);
+    clock.now -= lateMs; // the next frame is again 16 ms after this one
+  }
+  assert.deepEqual(deltas.slice(3), [16, 16, 16, 16, 16]); // steady, however late the callbacks run
+  assert.ok(deltas.slice(0, 3).every((delta) => delta >= 0 && delta <= 16), String(deltas));
+
+  deltas.length = 0;
+  clock.now += 6;
+  loop.pause();
+  clock.now += 60000;
+  loop.resume();
+  frame(10, 0, sinceBoot);
+  frame(16, 0, sinceBoot);
+  assert.deepEqual(deltas, [16, 16]);
+  loop.clear();
+});
+
+test("FrameLoop keeps the right total when a frame's callbacks run seconds late", () => {
+  const { FrameLoop, frame } = loadFrames();
+  let info;
+  const loop = new FrameLoop((frameInfo) => (info = frameInfo), { maxDelta: Infinity });
+  frame();
+  frame(16, 3000); // something else on the page was slow in this frame
+  frame(16);
+  frame(16);
+  assert.ok(Math.abs(info.runTime - 3048) <= 1, String(info.runTime));
+  assert.equal(info.delta, 16);
+  loop.clear();
+});
+
+test("FrameLoop uses the browser's frame times as they are where their clock is right", () => {
+  const { clock, FrameLoop, frame } = loadFrames();
+  const deltas = [];
+  const loop = new FrameLoop(({ delta }) => deltas.push(delta));
+  for (const lateMs of [9, 2, 14, 0, 5]) {
+    frame(16, lateMs);
+    clock.now -= lateMs; // the next frame is 16 ms after this one, however late its callbacks ran
+  }
+  assert.deepEqual(deltas.slice(1), [16, 16, 16, 16]);
   loop.clear();
 });

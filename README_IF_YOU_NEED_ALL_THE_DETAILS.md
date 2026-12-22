@@ -8,7 +8,7 @@ With this JavaScript library, you can replace selected `setTimeout`s and `setInt
 ## What it pauses, and what it doesn't
 It pauses only its own timers, not the whole page: CSS animations, audio and video, `requestAnimationFrame` loops, regular `setTimeout`s and `setInterval`s, and network requests keep running unless your code pauses them too.
 
-To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`. Wrapped as [pausables](#pausables), they follow `pauseAllSuperTimers()` and your groups.
+To freeze the rest of an app too, pause its audio and video along with your super timers. You can pause CSS animations by setting their `animationPlayState` to `"paused"`. Wrapped as [pausables](#pausables), they follow `pauseAllSuperTimers()` and your groups. From 2.1.0, an optional [browser add-on](#the-browser-add-on) does all of this for you. If you use it, do not also change `animationPlayState` (see [CSS animations after a pause](#css-animations-after-a-pause)).
 
 It cannot make timers fire sooner or more precisely than the browser or Node allows; see [Timer limits](#timer-limits).
 
@@ -17,6 +17,7 @@ It cannot make timers fire sooner or more precisely than the browser or Node all
 * [Demos](#demos)
 * [Installation](#installation)
 * [Guide](#guide): [timeouts and intervals](#timeouts-and-intervals), [pausing](#pausing-one-timer-and-pausing-all), [patterns that keep working under pause-all](#patterns-that-keep-working-under-pause-all), [timers that wait](#creating-a-timer-that-waits), [groups](#timer-groups), [pausables](#pausables)
+* [The browser add-on](#the-browser-add-on), coming in 2.1.0: sounds, videos, animations, and [`FrameLoop`](#frameloop-experimental) for games
 * [API reference](#api-reference), including [what throws an error](#what-throws-an-error)
 * [Timing](#timing): [how `SuperInterval` keeps time](#how-superinterval-keeps-time), [timer limits](#timer-limits)
 * [Things to watch for](#things-to-watch-for)
@@ -207,6 +208,179 @@ lessonTimers.add(gameLoop);  // also follows the lesson group's pause
 
 If an object's `pause()` or `resume()` throws, SuperTimeout first records the change, then still pauses or resumes all the other timers and objects, and then throws that error. If several throw, it throws one `AggregateError` that holds them all. After a throw, SuperTimeout's own records are correct, but the object that threw may be left half paused or half resumed. A `.add()` or `addSuperPausable()` that throws has still added the object.
 
+## The browser add-on
+> **Coming in 2.1.0.** This section describes version 2.1.0, which is still in development, so the 2.0.0 files linked above do not include it. To try it now, take [`supertimeout.js`](./supertimeout.js) and [`supertimeout-extras.js`](./supertimeout-extras.js) from this repository. Both can still change.
+
+`supertimeout.js` pauses timers. The optional `supertimeout-extras.js` pauses the rest of what moves and sounds on a page: audio, video, animations, Web Audio, and a game's frame loop.
+```html
+<script src="supertimeout.js"></script>
+<script src="supertimeout-extras.js"></script>
+```
+```js
+subscribeToPauseAllSuperTimers(new SuperTimeoutExtras.AllMediaAndAnimationsPausable());
+
+pauseAllSuperTimers();   // timers, sounds, videos, and animations stop
+resumeAllSuperTimers();  // and go on where they were
+```
+`subscribeToPauseAllSuperTimers()` is the new name of `addSuperPausable()`, and `unsubscribeFromPauseAllSuperTimers()` of `removeSuperPausable()`. The old names keep working.
+
+The add-on has one global, `SuperTimeoutExtras`, with four classes in it. It never replaces or changes the browser's own functions.
+
+| Class | What it pauses |
+|---|---|
+| `AllMediaAndAnimationsPausable(options?)` | Everything it finds playing on the page when the pause begins: `<audio>` and `<video>` elements, CSS animations and transitions, `element.animate()` animations, and animations in inline `<svg>` elements. |
+| `MediaPausable(element, options?)` | One audio or video element, in the page or not, such as `new Audio("music.mp3")`. |
+| `AudioContextPausable(context, options?)` | One `AudioContext`, and with it all the Web Audio sound that it plays. |
+| `FrameLoop(callback, options?)` | A [frame loop](#frameloop-experimental) for a game or an animation that you draw yourself. |
+
+The first three are [pausables](#pausables): give them to `subscribeToPauseAllSuperTimers()`, to a group, or to both. `FrameLoop` is a timer, so it follows the global pause by itself.
+```js
+const music = new Audio("music.mp3");
+const sounds = new SuperTimerGroup("sounds");
+sounds.add(new SuperTimeoutExtras.MediaPausable(music));
+
+sounds.pause();   // only the sounds stop
+sounds.resume();
+```
+If several of them hold the same item, it plays again only when the last one lets go.
+
+### What it resumes, and what it leaves alone
+The add-on resumes only what it paused itself, and only if nothing else changed it meanwhile:
+* Something that was already stopped when the pause began stays stopped.
+* If your code or the user plays, reloads, or replaces a sound during the pause, or finishes or cancels an animation, the add-on lets go of it and leaves it as it is.
+* What starts during a pause is left alone and keeps playing. Timers are different: they start paused. To pause a new sound at once, call its `play()` first, and then add a `MediaPausable` for it to a paused group.
+* An element taken out of the page during the pause is not resumed by `AllMediaAndAnimationsPausable`. A `MediaPausable` still resumes its element.
+* It cannot notice every change. If your code moves an animation to another time or changes its speed during a pause, or calls `setCurrentTime()` on an `<svg>`, the add-on still resumes it.
+
+It does not find audio made with `new Audio()` that is not in the page, an `AudioContext`, or anything inside an `<iframe>` or a shadow root. Hand those audio elements and contexts to the other two classes. It cannot pause animated images such as GIFs, because browsers offer no way to. It leaves speech (`speechSynthesis`) alone, because on Android pausing speech ends it.
+
+**Turning music off during a pause.** The music is already paused then, so calling `music.pause()` changes nothing that the add-on could notice, and it would play the music again on resume. Mute it instead, or pause it again after the resume:
+```js
+music.muted = true;      // the music goes on silently
+
+resumeAllSuperTimers();  // or:
+music.pause();           // right after the resume
+```
+The same goes for an animation or an `AudioContext` that your code pauses while the add-on already holds it.
+
+If a pause begins right after your own `music.play()`, the browser may reject the promise that `play()` returned with an `AbortError`. That is how browsers report an interrupted start, so catch it: `music.play().catch(() => {})`.
+
+### When the browser refuses to resume
+Browsers can refuse to play sound until the user has tapped or clicked the page. The add-on never throws for that. The item stays paused, and your `onResumeRefused` function is told, so you can ask for a tap:
+```js
+const theme = new SuperTimeoutExtras.MediaPausable(music, {
+  onResumeRefused({ item }) {
+    tapToContinue.hidden = false; // your own button
+    tapToContinue.onclick = () => {
+      tapToContinue.hidden = true;
+      item.play();
+    };
+  },
+});
+```
+The function gets one object with three properties:
+
+| Property | Value |
+|---|---|
+| `item` | The element, animation, or `AudioContext` that did not resume. |
+| `kind` | `"media"`, `"animation"`, or `"audio-context"`. |
+| `error` | The browser's error, for example one whose `name` is `"NotAllowedError"`. |
+
+All three pausables take this option. Without it, a refusal is silent. A resume that is only waiting is not a refusal, for example while more of a video loads. An `AudioContext` that needs a tap usually waits too, without telling anyone, so call its `resume()` when the user taps. If several pausables held the item during the pause, each of them is told, even one that let go earlier. The add-on lets go of the item, so a later resume does not try again.
+
+### CSS animations after a pause
+The add-on pauses CSS animations with the browser's `Animation` objects. Once that has happened to an animation, browsers no longer let `animation-play-state` control it. So choose one way for each animation: the add-on (or `Animation.pause()` and `.play()`), or `animation-play-state`. If your CSS changes an animation to `paused` during a pause, the add-on notices and leaves it paused.
+
+### `FrameLoop` (experimental)
+> **Experimental:** the names and behavior of `FrameLoop` may change in a minor release such as 2.2, although other changes like that wait for a new major version.
+
+`FrameLoop` calls your function on every frame that the browser draws, like `requestAnimationFrame`, but it is a super timer: it stops and goes on with all the others, and its times leave out every pause.
+```js
+const game = new SuperTimeoutExtras.FrameLoop(function (frame) {
+  player.x += player.speed * frame.delta; // speed in pixels per millisecond
+  draw();
+});
+
+pauseAllSuperTimers();   // the game stands still
+resumeAllSuperTimers();  // and goes on without a jump
+```
+Your function gets a `frame` object, and `this` is the loop:
+
+| Property | Value |
+|---|---|
+| `frame.delta` | Milliseconds since the last frame, without any paused time. `0` on the first frame, and never more than `maxDelta`. |
+| `frame.runTime` | The sum of all the deltas since the loop started, in milliseconds. |
+
+A loop has the methods of [the other timers](#timer-methods) (`.start()`, `.pause()`, `.resume()`, `.restart()`, `.clear()`, and `.getPausedBy()`), `status`, and `isPaused`, and it can join [groups](#timer-groups). `SuperTimeoutExtras.FrameLoop.createStopped(callback, options?)` makes one that waits for `.start()`. It has no `delay` and no `remainingTime`. `.restart()` sets both times back to `0`.
+
+* **`maxDelta`** is the longest step a frame may report: `new SuperTimeoutExtras.FrameLoop(update, { maxDelta: 50 })`. It is 100 ms unless you change it. Without a limit, the first frame after a slow moment or a hidden tab could move a player through a wall. When the limit cuts a frame short, `frame.runTime` falls behind real time. For true times, use `{ maxDelta: Infinity }`.
+* **Hidden tabs:** browsers stop drawing a hidden tab. Chrome and Edge then stop the loop's calls, while Firefox still makes one now and then. If the game must stand still, pause it when the tab is hidden.
+* **At most one frame is requested at a time**, not counting the call that is running. If your function throws, only that call stops, and what it had already changed stays changed. The error is reported like any uncaught error, and the loop goes on, so a function that throws on every frame reports an error on every frame.
+
+**Steady physics.** `frame.delta` differs from frame to frame, which can make physics unstable, and `maxDelta` alone does not fix that. Move the physics in equal steps instead:
+```js
+const STEP = 1000 / 60; // milliseconds
+let waiting = 0;
+
+const physics = new SuperTimeoutExtras.FrameLoop(function (frame) {
+  waiting += frame.delta;
+  while (waiting >= STEP) {
+    updatePhysics(STEP);
+    waiting -= STEP;
+  }
+  draw();
+});
+```
+
+### In a Web Worker
+`FrameLoop` also works in a dedicated Web Worker, where a game can draw on an `OffscreenCanvas` without waiting for the page. The other three classes need a page and throw an error in a worker.
+
+A worker has its own copy of the library, so the page's `pauseAllSuperTimers()` does not reach it. Let the page tell the worker. In `worker.js`:
+```js
+importScripts("supertimeout.js", "supertimeout-extras.js");
+
+let context;
+const loop = SuperTimeoutExtras.FrameLoop.createStopped(function (frame) {
+  context.clearRect(0, 0, 300, 150);
+  context.fillRect((frame.runTime / 10) % 300, 60, 30, 30);
+});
+
+onmessage = function ({ data }) {
+  if (data === "pause") {
+    pauseAllSuperTimers();
+  } else if (data === "resume") {
+    resumeAllSuperTimers();
+  } else {
+    context = data.canvas.getContext("2d");
+    loop.start();
+  }
+};
+```
+On the page:
+```js
+const worker = new Worker("worker.js");
+const canvas = document.querySelector("canvas").transferControlToOffscreen();
+worker.postMessage({ canvas }, [canvas]);
+
+subscribeToPauseAllSuperTimers({
+  pause() { worker.postMessage("pause"); },
+  resume() { worker.postMessage("resume"); },
+});
+```
+Shared workers and service workers have no frames, so creating a `FrameLoop` there throws an error that says so. The same happens in Chrome and Edge in a worker that another worker started.
+
+### When the add-on throws an error
+Loading `supertimeout-extras.js` never throws, even where there is no page. Using it does when:
+* `MediaPausable` gets something that is not an audio or video element, or `AudioContextPausable` something that is not an `AudioContext`. An `OfflineAudioContext` is refused too.
+* `FrameLoop` gets a callback that is not a function, or a `maxDelta` that is not a number greater than `0`.
+* Options are not an object, contain an unknown name (the message points out a likely typo), or have a wrong value, including `undefined`.
+* The first three classes are created where there is no page.
+* A `FrameLoop` is created where the browser has no working `requestAnimationFrame()`, or without `supertimeout.js` in the same version.
+* A `FrameLoop` is given to `subscribeToPauseAllSuperTimers()`, because it already follows the global pause.
+
+### Where the add-on runs
+It is made for the same browsers as `supertimeout.js` (see [Browser and Node support](#browser-and-node-support)), judging by documented feature support. Its checks passed in current versions of Chrome, Edge, and Firefox, and on real older devices: Chrome 109 and Firefox 115 ESR on Windows 7, and Chrome 106 on Android 6. Chrome 96, Samsung Internet 17, and Edge 109 have not been run. A frame loop in a worker needs Chrome 69, Firefox 99, or Safari 16.4, and drawing on an `OffscreenCanvas` needs Chrome 69, Firefox 105, or Safari 16.4.
+
 ## API reference
 All of these are globals once `supertimeout.js` has loaded. [`supertimeout.d.ts`](./supertimeout.d.ts) describes the same API for TypeScript, and the [source code](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/main/supertimeout.js) is one file.
 
@@ -323,7 +497,7 @@ Remaining time is measured with `performance.now()`, or `Date.now()` where `perf
 ### Timer limits
 Both timer types run on the browser's or Node's own `setTimeout`, so they can never fire sooner or more precisely than it allows:
 * **Short delays have a minimum.** Once timers have been set from inside timer callbacks a few times in a row, browsers wait at least about 4 ms, even for a shorter delay (on Windows, sometimes closer to 16 ms). Every `SuperInterval` tick is set from inside the previous one, so an interval with a delay under 4 ms ticks about every 4 ms at most. Node has no such rule, but waits at least 1 ms.
-* **Timers run a little late.** On Windows, timers in Chrome, Edge, and Node often run up to about 16 ms late. With a delay of 32 ms or more, `SuperInterval` catches up lateness this small, so it does not add up over many ticks. With a shorter delay, a tick that late can be more than half the delay late, which restarts the schedule (see the rule above).
+* **Timers run a little late.** On Windows, timers in Chrome, Edge, and Node often run up to about 16 ms late. With a delay of 32 ms or more, `SuperInterval` catches up lateness this small, so it does not add up over many ticks. With a shorter delay, a tick that late can be more than half the delay late, and the part beyond that pushes the later ticks back (see the rule above).
 * **Hidden tabs slow timers down.** While a tab is hidden, browsers run its timers about once a second at most. After a while hidden, Chrome and Edge can slow repeating timers, including the native `setInterval` and every `SuperInterval`, to once a minute. Mobile browsers may stop a background tab completely. A `SuperTimeout` then fires late. A `SuperInterval` normally ticks about as often there as the native `setInterval`, except with a delay above a second that is not a whole number of seconds: with 1500 ms, it ticks about every 2 seconds. The missed ticks are not fired when the tab is shown again.
 * **Only one callback runs at a time.** A page or a worker runs one piece of JavaScript at a time, so a slow callback, or any other long task, delays every timer that falls due meanwhile.
 
@@ -365,7 +539,7 @@ These minimum versions come from documented feature support (MDN's compatibility
 ```ts
 /// <reference path="./supertimeout.d.ts" />
 ```
-The same comment works in a JavaScript file with `// @ts-check` at the top.
+The same comment works in a JavaScript file with `// @ts-check` at the top. For the [browser add-on](#the-browser-add-on), use [`supertimeout-extras.d.ts`](./supertimeout-extras.d.ts) instead, which includes the other file.
 
 The types catch callback arguments that do not match the extra arguments, misspelled options such as `{ ignoreGlobalPuase: true }`, statuses that do not exist such as `"complete"`, a group added to a group, and a timer or a group passed to `addSuperPausable()` or `removeSuperPausable()`, also when the value's type only says it might be one. In a callback, `this` is typed as the timer. They also name the shapes the API uses: `SuperTimer` (either kind of timer), `SuperTimerStatus`, `SuperPausable`, `SuperTimerPausedBy`, `SuperTimerResumeOptions`, and `SuperTimerGroupClearOptions`. `SuperTimer` is a type only, with no global behind it, so use `instanceof SuperTimeout` or `instanceof SuperInterval`.
 

@@ -98,6 +98,7 @@ When TopraksoyEarthmanTsuchimoto has approved work on the shipped file:
 - Do not use `window`, `document`, or other DOM APIs in the library. It must run in **browsers and Node** even before an official package.
 - Do **not** change how globals are exposed until packaging is approved. The one approved exception is the load guard: a second copy keeps the first copy's globals (see `DESIGN_AND_DECISIONS.md`, “When the script loads twice, the first copy wins”). Keep it, and keep the `VERSION` constant in step with the header comment.
 - Keep `supertimeout.d.ts` in step with the API, and its version line with `VERSION`. Every API change updates it and `types/check.ts`, and the check must pass on TypeScript 4.9 and the current release (commands at the top of the check file). TypeScript runs only through `npx`; do not add it to the repository (`package.json`, `node_modules`, `tsconfig.json`) without a go-ahead.
+- The same goes for the add-on: keep `supertimeout-extras.d.ts` and `types/check-extras.ts` in step with `supertimeout-extras.js`, and its `VERSION`, header comment, and types' version line with the core's.
 
 Private `#` fields (Chrome 74+ / Firefox 90+) and `#` methods (Chrome 84+ / Firefox 90+) are within the floor. The shipped source already uses `#` fields plus module-private symbols (confirmed in the 2.0 decision). Adopting other newer syntax still needs a compatibility check first.
 
@@ -173,9 +174,11 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 - [supertimeout.js](supertimeout.js) — shipped library source.
 - [supertimeout-extras.js](supertimeout-extras.js) — optional browser add-on, in development for 2.1.0. Its `VERSION` stays the same as the core's.
 - [supertimeout.d.ts](supertimeout.d.ts) — TypeScript types for the script-tag globals.
+- [supertimeout-extras.d.ts](supertimeout-extras.d.ts) — TypeScript types for the add-on.
 - [test/supertimeout.test.js](test/supertimeout.test.js) — automated timer tests.
 - [test/supertimeout-extras.test.js](test/supertimeout-extras.test.js) — automated add-on tests, with stand-ins for browser objects.
 - [types/check.ts](types/check.ts) — compile-time checks for `supertimeout.d.ts`; run with the TypeScript compiler (commands at its top). It is outside `test/` so that `node --test` does not run it.
+- [types/check-extras.ts](types/check-extras.ts) — the same for `supertimeout-extras.d.ts`.
 - [.github/workflows/test.yml](.github/workflows/test.yml) — runs the tests on GitHub (Node 22, 24, 26) for every push and pull request.
 - [supertimeout_example.html](supertimeout_example.html) — timeout demo.
 - [superinterval_example.html](superinterval_example.html) — interval demo.
