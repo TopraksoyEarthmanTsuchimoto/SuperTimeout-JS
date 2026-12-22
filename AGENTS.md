@@ -62,11 +62,11 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 
 Current names (released in 2.0.0, see `CHANGELOG.md`):
 
-- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `addSuperPausable`, `removeSuperPausable`.
+- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `subscribeToPauseAllSuperTimers`, `unsubscribeFromPauseAllSuperTimers`, and their aliases from 2.0, `addSuperPausable` and `removeSuperPausable`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
 - Static factories: `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create an `"idle"` timer that waits for `start()`.
 - Instance methods: `start`, `pause`, `resume(options?)`, `clear`, `restart`, `getPausedBy`. `start`, `pause`, and `resume` return `true` if the call changed the timer's pause controls (or started it), `false` otherwise. `resume({ ignoreGlobalPause: true })` runs a timer through the current global pause. `getPausedBy()` returns a frozen `{ self, global, groups }` snapshot; `groups` lists the names of the groups holding the timer.
-- Groups: `new SuperTimerGroup(name?)` with `add`, `remove`, `has`, `pause`, `resume`, `clearTimers(options?)`, and read-only `name`, `isPaused`, `size`. Pausables (objects with `pause()` / `resume()`) join the global pause with `addSuperPausable` / `removeSuperPausable` and groups with `group.add` (see `DESIGN_AND_DECISIONS.md`, the “Timer groups” entries).
+- Groups: `new SuperTimerGroup(name?)` with `add`, `remove`, `has`, `pause`, `resume`, `clearTimers(options?)`, and read-only `name`, `isPaused`, `size`. Pausables (objects with `pause()` / `resume()`) join the global pause with `subscribeToPauseAllSuperTimers` / `unsubscribeFromPauseAllSuperTimers` and groups with `group.add` (see `DESIGN_AND_DECISIONS.md`, the “Timer groups” entries).
 - Pausing uses independent holds: a timer's own `pause()` and the global pause are separate, and the global pause lasts until `resumeAllSuperTimers()` (see `DESIGN_AND_DECISIONS.md`, “Pause model”).
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
 - Types: `supertimeout.d.ts` describes all of the above for TypeScript 4.9 and newer (see `DESIGN_AND_DECISIONS.md`, “TypeScript types”).
@@ -162,8 +162,10 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 ### Source, tests, and examples
 
 - [supertimeout.js](supertimeout.js) — shipped library source.
+- [supertimeout-extras.js](supertimeout-extras.js) — optional browser add-on, in development for 2.1.0. Its `VERSION` stays the same as the core's.
 - [supertimeout.d.ts](supertimeout.d.ts) — TypeScript types for the script-tag globals.
 - [test/supertimeout.test.js](test/supertimeout.test.js) — automated timer tests.
+- [test/supertimeout-extras.test.js](test/supertimeout-extras.test.js) — automated add-on tests, with stand-ins for browser objects.
 - [types/check.ts](types/check.ts) — compile-time checks for `supertimeout.d.ts`; run with the TypeScript compiler (commands at its top). It is outside `test/` so that `node --test` does not run it.
 - [.github/workflows/test.yml](.github/workflows/test.yml) — runs the tests on GitHub (Node 22, 24, 26) for every push and pull request.
 - [supertimeout_example.html](supertimeout_example.html) — timeout demo.

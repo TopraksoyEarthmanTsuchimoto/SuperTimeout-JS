@@ -157,52 +157,59 @@ resumeAllSuperTimers();
 unpauseAllSuperTimers();
 const pauseAllReturns: Equals<ReturnType<typeof pauseAllSuperTimers>, void> = true;
 const count: number = getActiveSuperTimerCount();
-const addedGlobally: boolean = addSuperPausable(loop);
-const removedGlobally: boolean = removeSuperPausable(loop);
-addSuperPausable(media);
-addSuperPausable(callable);
+const addedGlobally: boolean = subscribeToPauseAllSuperTimers(loop);
+const removedGlobally: boolean = unsubscribeFromPauseAllSuperTimers(loop);
+subscribeToPauseAllSuperTimers(media);
+subscribeToPauseAllSuperTimers(callable);
 // @ts-expect-error timers already follow the global pause
-addSuperPausable(plain);
+subscribeToPauseAllSuperTimers(plain);
 // @ts-expect-error subclasses are timers too
-addSuperPausable(countdown);
+subscribeToPauseAllSuperTimers(countdown);
 // @ts-expect-error a group's pause must not be released by pause-all
-addSuperPausable(lesson);
-// @ts-expect-error removeSuperPausable() also throws on timers
-removeSuperPausable(plain);
-// @ts-expect-error removeSuperPausable() also throws on groups
-removeSuperPausable(lesson);
+subscribeToPauseAllSuperTimers(lesson);
+// @ts-expect-error unsubscribeFromPauseAllSuperTimers() also throws on timers
+unsubscribeFromPauseAllSuperTimers(plain);
+// @ts-expect-error unsubscribeFromPauseAllSuperTimers() also throws on groups
+unsubscribeFromPauseAllSuperTimers(lesson);
 // @ts-expect-error not a pausable
-addSuperPausable({});
+subscribeToPauseAllSuperTimers({});
 const timerOrLoop = null as unknown as SuperTimeout | typeof loop;
 const someTimer = null as unknown as SuperTimer;
 const timerOrPausable = null as unknown as SuperTimer | SuperPausable;
 const groupOrPausable = null as unknown as SuperTimerGroup | SuperPausable;
 const somePausable = null as unknown as SuperPausable;
 // @ts-expect-error might be a timer, even though a timer has the same methods as loop
-addSuperPausable(timerOrLoop);
+subscribeToPauseAllSuperTimers(timerOrLoop);
 // @ts-expect-error might be a timer
-removeSuperPausable(timerOrLoop);
+unsubscribeFromPauseAllSuperTimers(timerOrLoop);
 // @ts-expect-error is a timer
-addSuperPausable(someTimer);
+subscribeToPauseAllSuperTimers(someTimer);
 // @ts-expect-error might be a timer
-addSuperPausable(timerOrPausable);
+subscribeToPauseAllSuperTimers(timerOrPausable);
 // @ts-expect-error might be a group
-addSuperPausable(groupOrPausable);
+subscribeToPauseAllSuperTimers(groupOrPausable);
 // @ts-expect-error might be a group
 lesson.add(groupOrPausable);
 lesson.add(timerOrPausable);
 lesson.add(timerOrLoop);
 lesson.add(someTimer);
 lesson.add(somePausable);
-addSuperPausable(somePausable);
-removeSuperPausable(somePausable);
+subscribeToPauseAllSuperTimers(somePausable);
+unsubscribeFromPauseAllSuperTimers(somePausable);
 const untyped: any = null;
-addSuperPausable(untyped);
-removeSuperPausable(untyped);
+subscribeToPauseAllSuperTimers(untyped);
+unsubscribeFromPauseAllSuperTimers(untyped);
 lesson.add(untyped);
 const unknownValue: unknown = null;
+// The names in 2.0 are aliases with the same checks
+const addedByAlias: boolean = addSuperPausable(loop);
+const removedByAlias: boolean = removeSuperPausable(loop);
+// @ts-expect-error timers already follow the global pause
+addSuperPausable(plain);
+// @ts-expect-error a group's pause must not be released by pause-all
+removeSuperPausable(lesson);
 // @ts-expect-error unknown must be narrowed first
-addSuperPausable(unknownValue);
+subscribeToPauseAllSuperTimers(unknownValue);
 // @ts-expect-error unknown must be narrowed first
 lesson.add(unknownValue);
 

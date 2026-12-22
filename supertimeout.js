@@ -39,7 +39,7 @@
   // Pausables are objects with pause() and resume(). Each record says which sources may hold it.
   // Records are weak, so a dropped group and its pausables can be garbage-collected together.
   const pausableRecords = new WeakMap(); // item -> { global, groups, paused }
-  const globalPausables = new Set(); // items added with addSuperPausable()
+  const globalPausables = new Set(); // items added with subscribeToPauseAllSuperTimers()
 
   // True when key is within two edits of name, ignoring case, for "did you mean" hints.
   function isNearMiss(key, name) {
@@ -740,7 +740,7 @@
     }
   }
 
-  // The global pause can change only pausables added with addSuperPausable().
+  // The global pause can change only pausables added with subscribeToPauseAllSuperTimers().
   function syncAllPausables(caller) {
     const errors = [];
     for (const item of [...globalPausables]) {
@@ -758,10 +758,10 @@
     }
   }
 
-  function addSuperPausable(item) {
-    checkNotTimerOrGroup(item, "addSuperPausable()");
+  function subscribe(item, caller) {
+    checkNotTimerOrGroup(item, caller);
     if (!isPausable(item)) {
-      throw new Error("addSuperPausable() needs an object with pause() and resume() methods");
+      throw new Error(caller + " needs an object with pause() and resume() methods");
     }
     const record = pausableRecord(item);
     if (record.global) {
@@ -771,12 +771,12 @@
     globalPausables.add(item);
     const errors = [];
     syncPausable(item, errors);
-    throwCollected(errors, "addSuperPausable()");
+    throwCollected(errors, caller);
     return true;
   }
 
-  function removeSuperPausable(item) {
-    checkNotTimerOrGroup(item, "removeSuperPausable()");
+  function unsubscribe(item, caller) {
+    checkNotTimerOrGroup(item, caller);
     const record = pausableRecords.get(item);
     if (!record || !record.global) {
       return false;
@@ -785,8 +785,25 @@
     globalPausables.delete(item);
     const errors = [];
     syncPausable(item, errors);
-    throwCollected(errors, "removeSuperPausable()");
+    throwCollected(errors, caller);
     return true;
+  }
+
+  function subscribeToPauseAllSuperTimers(item) {
+    return subscribe(item, "subscribeToPauseAllSuperTimers()");
+  }
+
+  function unsubscribeFromPauseAllSuperTimers(item) {
+    return unsubscribe(item, "unsubscribeFromPauseAllSuperTimers()");
+  }
+
+  // Backward-compatible aliases, the names in 2.0
+  function addSuperPausable(item) {
+    return subscribe(item, "addSuperPausable()");
+  }
+
+  function removeSuperPausable(item) {
+    return unsubscribe(item, "removeSuperPausable()");
   }
 
   function pauseAllSuperTimers() {
@@ -828,6 +845,8 @@
   global.unpauseAllSuperTimers = unpauseAllSuperTimers;
   global.getActiveSuperTimerCount = getActiveSuperTimerCount;
   global.SuperTimerGroup = SuperTimerGroup;
+  global.subscribeToPauseAllSuperTimers = subscribeToPauseAllSuperTimers;
+  global.unsubscribeFromPauseAllSuperTimers = unsubscribeFromPauseAllSuperTimers;
   global.addSuperPausable = addSuperPausable;
   global.removeSuperPausable = removeSuperPausable;
   Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION, internals }) });

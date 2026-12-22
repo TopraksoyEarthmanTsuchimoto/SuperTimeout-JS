@@ -149,7 +149,7 @@ declare class SuperTimerGroup {
   clearTimers(options?: SuperTimerGroupClearOptions): number;
 }
 
-/** Starts the global pause, which holds every timer and every pausable added with `addSuperPausable()`. */
+/** Starts the global pause, which holds every timer and every pausable subscribed with `subscribeToPauseAllSuperTimers()`. */
 declare function pauseAllSuperTimers(): void;
 
 /** Ends the global pause. Timers paused by their own `pause()` or by a group stay paused. */
@@ -161,8 +161,17 @@ declare function unpauseAllSuperTimers(): void;
 /** The number of running or paused timers. */
 declare function getActiveSuperTimerCount(): number;
 
-/** Lets the global pause hold a pausable. Returns true if it was not added yet. */
+/**
+ * Subscribes an object to the global pause: `pauseAllSuperTimers()` calls its `pause()`, and
+ * `resumeAllSuperTimers()` its `resume()`. Returns true if it was not subscribed yet.
+ */
+declare function subscribeToPauseAllSuperTimers<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
+
+/** Ends an object's subscription to the global pause. Returns true if it was subscribed. */
+declare function unsubscribeFromPauseAllSuperTimers<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
+
+/** Alias of `subscribeToPauseAllSuperTimers()`, its name in 2.0. */
 declare function addSuperPausable<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
 
-/** Stops the global pause from holding a pausable. Returns true if it was added. */
+/** Alias of `unsubscribeFromPauseAllSuperTimers()`, its name in 2.0. */
 declare function removeSuperPausable<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;

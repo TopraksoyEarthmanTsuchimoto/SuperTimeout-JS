@@ -774,6 +774,24 @@ Record each accepted choice here so later work does not re-litigate it.
   - Outside links to sections of the old `README.md` now open the short page.
   - Changes to behavior, support, or the license are checked against both files.
 
+### 2026-12-22 — `subscribeToPauseAllSuperTimers()` replaces the name `addSuperPausable()`
+
+- **Choice:**
+  - From 2.1.0, the main names are `subscribeToPauseAllSuperTimers(item)` and `unsubscribeFromPauseAllSuperTimers(item)`.
+  - `addSuperPausable()` and `removeSuperPausable()` keep working as aliases. All four share the same subscriptions, and an error message names the function that was called.
+  - In earlier entries of this log, the old names mean the same functions.
+- **Alternatives considered:**
+  - Keeping `addSuperPausable`: it does not say what the object is added to, “super pausable” is not a thing of its own, and it reads twice with the add-on (`addSuperPausable(new SuperTimeoutExtras.MediaPausable(music))`).
+  - `addToPauseAll`, `addToGlobalPause`: clear, but not recognizably this library's.
+  - `addToPauseAllSuperTimers`: can sound as if the object were a super timer.
+  - `addToPauseAllWithSuperTimers`, `makePausableWithSuperTimers`, `pauseWithSuperTimers`: “with” can suggest that the timers do the pausing.
+  - `addToSuperTimerPauseManagement`: long and formal, and it sounds as if it covers groups.
+  - `syncPauseWithSuperTimers`: sounds two-way.
+- **Compatibility impact:** None. Two new globals, approved by the owner; nothing is removed.
+- **Why:** The owner wanted a name that says the library only organizes: the media stays independent and can be paused without it. A subscriber is told when everything pauses and resumes, and can leave at any time. The name also contains `pauseAllSuperTimers`, the function it belongs to.
+- **Consequence:**
+  - The detailed README keeps the old names until 2.1.0 is released, because it describes 2.0.0 and links that file.
+
 ---
 
 ## Template for later entries
