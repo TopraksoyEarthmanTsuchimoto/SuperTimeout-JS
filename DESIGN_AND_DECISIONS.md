@@ -655,7 +655,7 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** None for the floor: `requestAnimationFrame` and `cancelAnimationFrame` are Chrome 24 / Edge 12 / Firefox 23 on the page (MDN data). The core change is additive and internal.
 - **Why:** Games are a primary goal, and a frame loop that shares every pause and group rule with `SuperInterval` is learned once and never mixes holds. The core already had the scheduling seam. Reviewed by Codex, which also chose this behavior; its concern that cancelling assumes `clearTimeout`, and that groups refuse timers, did not hold for the core's code.
 - **Consequence:**
-  - Building the core change still needs the owner's go-ahead when the add-on is built.
+  - Building the core change still needs the owner's go-ahead when the add-on is built. *(Given, and the core's side built, on 2026-12-22.)*
   - `FrameLoop` needs the core loaded and of a compatible version; the page scan and the adapters do not.
 
 ### 2026-12-22 — `FrameLoop`: start state

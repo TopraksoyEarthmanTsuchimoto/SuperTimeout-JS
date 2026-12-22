@@ -47,7 +47,7 @@ clock.clear();           // stops one timer, like clearInterval
 [See a demo of SuperInterval, the pausable version of setInterval](https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/superinterval_example.html) (See superinterval_example.html)
 
 ## Installation
-Get `supertimeout.js`, host it with your own files, and include it in your HTML like,
+Get [`supertimeout.js`](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/v2.0.0/supertimeout.js) (version 2.0.0), host it with your own files, and include it in your HTML like,
 ```html
 <script src="/the/path/to/supertimeout.js">/*Pausable timeouts and intervals*/</script>
 ```

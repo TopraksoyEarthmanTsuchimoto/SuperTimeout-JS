@@ -2373,3 +2373,355 @@ test("an option is read once, so a getter cannot pass the check with one value a
   assert.equal(timer.status, "running", "unlink: true was used");
   timer.clear();
 });
+
+// A stand-in for the add-on's FrameLoop, built on the core's internal hook. frame(ms) moves the
+// clock and then runs the requested ticks as a browser runs one animation frame.
+function loadWithLoop(t) {
+  class Loop {
+    constructor(callback, stopped = false) {
+      if (!(Loop.prototype instanceof Object.getPrototypeOf(ctx.SuperTimeout))) {
+        internals.adopt(Loop); // on first use, as the add-on does
+      }
+      const driver = {
+        name: "Loop",
+        request(tick) {
+          lastId += 1;
+          requests.set(lastId, tick);
+          return lastId;
+        },
+        cancel: (id) => assert.ok(requests.delete(id), "cancelled a request that was not pending"),
+        argument: (runningMs) => ({ runningMs }),
+      };
+      return internals.createTimer(new.target, callback, driver, stopped);
+    }
+  }
+  const ctx = loadLibrary(t); // after the class, which must not need the core yet
+  const { internals } = ctx[Symbol.for("SuperTimeout-JS")];
+  const requests = new Map();
+  let lastId = 0;
+  return {
+    ctx,
+    Loop,
+    requests,
+    frame(ms = 16, timeOffset = 0) {
+      t.mock.timers.tick(ms);
+      for (const id of [...requests.keys()]) {
+        const tick = requests.get(id);
+        if (tick) {
+          requests.delete(id);
+          tick(Date.now() + timeOffset);
+        }
+      }
+    },
+  };
+}
+
+test("the load marker carries a frozen, versioned hook for the add-on, and adds no global", (t) => {
+  const ctx = loadLibrary(t);
+  const marker = ctx[Symbol.for("SuperTimeout-JS")];
+
+  assert.equal(marker.internals.revision, 1);
+  assert.ok(Object.isFrozen(marker));
+  assert.ok(Object.isFrozen(marker.internals));
+  assert.equal(ctx.DrivenTimer, undefined);
+  assert.equal(ctx.internals, undefined);
+});
+
+test("a timer still needs a real delay: the delay-free mode cannot be reached from outside", (t) => {
+  const { SuperTimeout, SuperInterval } = loadLibrary(t);
+  for (const delay of [undefined, null, "100", Symbol("noDelay")]) {
+    assert.throws(() => new SuperTimeout(() => {}, delay), /delay must be a finite number/);
+    assert.throws(() => SuperInterval.createStopped(() => {}, delay), /delay must be a finite number/);
+  }
+});
+
+test("a driven timer ticks on each frame, with this as the timer and the running time since the last tick", (t) => {
+  const { ctx, Loop, requests, frame } = loadWithLoop(t);
+  const calls = [];
+  const loop = new Loop(function (argument, ...rest) {
+    calls.push([this, argument.runningMs, rest.length]);
+  });
+
+  assert.equal(calls.length, 0); // never during new
+  assert.equal(requests.size, 1);
+  frame(5);
+  frame(16);
+  frame(40);
+  assert.deepEqual(calls.map(([, runningMs]) => runningMs), [null, 16, 40]);
+  assert.ok(calls.every(([self, , extra]) => self === loop && extra === 0));
+  assert.equal(requests.size, 1);
+
+  assert.ok(loop instanceof Loop);
+  assert.equal(loop.status, "running");
+  assert.equal(ctx.getActiveSuperTimerCount(), 1);
+  loop.clear();
+  assert.equal(loop.status, "cleared");
+  assert.equal(requests.size, 0);
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+});
+
+test("a subclass of the adopted class works, and keeps its own fields", (t) => {
+  const { Loop, frame } = loadWithLoop(t);
+  class CountingLoop extends Loop {
+    #count = 0;
+    constructor() {
+      super(() => (this.#count += 1));
+    }
+    get count() {
+      return this.#count;
+    }
+  }
+  const loop = new CountingLoop();
+  frame();
+  frame();
+  assert.equal(loop.count, 2);
+  assert.ok(loop instanceof CountingLoop && loop instanceof Loop);
+  loop.clear();
+});
+
+test("a driven timer has no delay and no remainingTime in any state", (t) => {
+  const { Loop } = loadWithLoop(t);
+  const loop = new Loop(() => {}, true);
+  const states = [];
+  const check = () => {
+    states.push(loop.status);
+    assert.equal(loop.delay, undefined);
+    assert.equal(loop.remainingTime, undefined);
+  };
+  check();
+  loop.start();
+  check();
+  loop.pause();
+  check();
+  loop.clear();
+  check();
+  assert.deepEqual(states, ["idle", "running", "paused", "cleared"]);
+});
+
+test("the running time of a driven timer leaves out every pause, inside and between frames", (t) => {
+  const { ctx, Loop, requests, frame } = loadWithLoop(t);
+  const group = new ctx.SuperTimerGroup("enemies");
+  const seen = [];
+  const loop = new Loop(({ runningMs }) => seen.push(runningMs));
+  assert.equal(group.add(loop), true);
+  frame();
+  frame(16);
+
+  for (const [hold, release] of [
+    [() => loop.pause(), () => loop.resume()],
+    [() => ctx.pauseAllSuperTimers(), () => ctx.resumeAllSuperTimers()],
+    [() => group.pause(), () => group.resume()],
+  ]) {
+    t.mock.timers.tick(6); // running
+    hold();
+    assert.equal(loop.status, "paused");
+    assert.equal(requests.size, 0);
+    frame(5000); // held: no frame
+    release();
+    assert.equal(requests.size, 1);
+    frame(4); // running again
+  }
+  assert.deepEqual(seen, [null, 16, 10, 10, 10]);
+
+  // Two holds in one frame, the second while the first still holds: only the time outside both counts.
+  t.mock.timers.tick(3);
+  loop.pause();
+  t.mock.timers.tick(100);
+  ctx.pauseAllSuperTimers();
+  loop.resume();
+  t.mock.timers.tick(100);
+  ctx.resumeAllSuperTimers();
+  t.mock.timers.tick(2);
+  loop.pause();
+  t.mock.timers.tick(100);
+  loop.resume();
+  frame(4);
+  assert.equal(seen.at(-1), 9);
+  loop.clear();
+});
+
+test("a frame time from before the timer resumed counts as no running time, and is not counted later", (t) => {
+  const { Loop, frame } = loadWithLoop(t);
+  const seen = [];
+  const loop = new Loop(({ runningMs }) => seen.push(runningMs));
+  frame();
+  loop.pause();
+  t.mock.timers.tick(50);
+  loop.resume();
+  frame(0, -5); // the browser's frame began 5 ms before resume()
+  frame(16);
+  assert.deepEqual(seen, [null, 0, 16]);
+  loop.clear();
+});
+
+test("start() and restart() begin a new run of a driven timer, and resume() does not", (t) => {
+  const { ctx, Loop, requests, frame } = loadWithLoop(t);
+  const seen = [];
+  const loop = new Loop(({ runningMs }) => seen.push(runningMs), true);
+  assert.equal(requests.size, 0);
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+  frame();
+  assert.equal(loop.start(), true);
+  frame();
+  frame(16);
+  assert.deepEqual(seen, [null, 16]);
+
+  loop.restart();
+  assert.equal(requests.size, 1);
+  frame(16);
+  assert.deepEqual(seen, [null, 16, null]);
+
+  // Also when it restarts under a pause.
+  ctx.pauseAllSuperTimers();
+  loop.restart();
+  assert.equal(loop.status, "paused");
+  assert.equal(requests.size, 0);
+  ctx.resumeAllSuperTimers();
+  loop.pause();
+  loop.resume();
+  frame(16);
+  frame(16);
+  assert.deepEqual(seen, [null, 16, null, null, 16]);
+
+  loop.clear();
+  loop.restart();
+  frame(16);
+  assert.equal(seen.at(-1), null);
+  loop.clear();
+});
+
+test("a driven timer created under the global pause waits for it, or runs through it when told to", (t) => {
+  const { ctx, Loop, requests, frame } = loadWithLoop(t);
+  let ticks = 0;
+  ctx.pauseAllSuperTimers();
+  const waiting = new Loop(() => (ticks += 1));
+  assert.equal(waiting.status, "paused");
+  assert.equal(requests.size, 0);
+  assert.equal(waiting.getPausedBy().global, true);
+  frame();
+  assert.equal(ticks, 0);
+
+  assert.equal(waiting.resume({ ignoreGlobalPause: true }), true);
+  frame();
+  assert.equal(ticks, 1);
+  ctx.resumeAllSuperTimers();
+  assert.equal(requests.size, 1);
+  ctx.pauseAllSuperTimers();
+  assert.equal(requests.size, 0);
+  waiting.clear();
+});
+
+test("inside a driven timer's callback, control calls leave the right number of requests", (t) => {
+  const { ctx, Loop, requests, frame } = loadWithLoop(t);
+  let action = null;
+  const seen = [];
+  const loop = new Loop(function ({ runningMs }) {
+    seen.push(runningMs);
+    const run = action;
+    action = null;
+    if (run) {
+      run(this);
+    }
+  });
+  frame();
+
+  action = (self) => {
+    t.mock.timers.tick(3); // the callback works for 3 ms, then pauses
+    self.pause();
+  };
+  frame(16);
+  assert.equal(requests.size, 0);
+  t.mock.timers.tick(1000);
+  loop.resume();
+  frame(4);
+  assert.deepEqual(seen, [null, 16, 7]);
+
+  action = (self) => {
+    self.pause();
+    self.resume();
+  };
+  frame(16);
+  assert.equal(requests.size, 1);
+
+  action = (self) => self.restart();
+  frame(16);
+  assert.equal(requests.size, 1);
+  frame(16);
+  assert.deepEqual(seen, [null, 16, 7, 16, 16, null]);
+
+  action = () => ctx.pauseAllSuperTimers();
+  frame(16);
+  assert.equal(requests.size, 0);
+  ctx.resumeAllSuperTimers();
+  assert.equal(requests.size, 1);
+
+  action = () => {
+    throw new Error("from the callback");
+  };
+  assert.throws(() => frame(16), /from the callback/);
+  assert.equal(loop.status, "running");
+  assert.equal(requests.size, 1);
+  frame(16);
+  assert.equal(seen.at(-1), 16);
+
+  action = (self) => self.clear();
+  frame(16);
+  assert.equal(requests.size, 0);
+  assert.equal(loop.status, "cleared");
+});
+
+test("a driven timer ignores a tick it has cancelled or already used", (t) => {
+  const { Loop, requests, frame } = loadWithLoop(t);
+  let ticks = 0;
+  const loop = new Loop(() => (ticks += 1));
+  const [beforePause] = requests.values();
+  loop.pause();
+  beforePause(Date.now());
+  loop.resume();
+  beforePause(Date.now());
+  assert.equal(ticks, 0);
+  const [current] = requests.values();
+  frame();
+  current(Date.now()); // run twice by mistake
+  assert.equal(ticks, 1);
+  assert.equal(requests.size, 1);
+  loop.clear();
+});
+
+test("groups and pause-all treat a driven timer as a timer, not as a pausable", (t) => {
+  const { ctx, Loop, requests } = loadWithLoop(t);
+  const group = new ctx.SuperTimerGroup();
+  group.pause();
+  const loop = new Loop(() => {});
+  group.add(loop);
+  assert.equal(loop.status, "paused");
+  assert.equal(requests.size, 0);
+  assert.equal(group.has(loop), true);
+  assert.equal(group.size, 1);
+  assert.throws(() => ctx.addSuperPausable(loop), /does not accept a timer/);
+  assert.equal(group.remove(loop), true);
+  assert.equal(loop.status, "running");
+
+  const idle = new Loop(() => {}, true);
+  group.add(loop);
+  group.add(idle);
+  assert.equal(group.clearTimers(), 2);
+  assert.equal(idle.status, "cleared");
+  assert.equal(ctx.getActiveSuperTimerCount(), 0);
+});
+
+test("start() warnings name the driven timer's own class, and a stopped one does not affect the next timer", (t) => {
+  const { ctx, Loop } = loadWithLoop(t);
+  const warnings = captureWarnings(ctx);
+  const loop = new Loop(() => {});
+  assert.equal(loop.start(), false);
+  assert.equal(loop.start(), false);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^Loop\.start\(\) was ignored: new already started this timer.*Use Loop\.createStopped\(\)/);
+
+  assert.throws(() => new Loop("not a function", true), /valid callback function/);
+  const timeout = new ctx.SuperTimeout(() => {}, 100);
+  assert.equal(timeout.status, "running");
+  timeout.clear();
+  loop.clear();
+});

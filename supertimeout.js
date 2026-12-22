@@ -1,5 +1,5 @@
 // SuperTimeout and SuperInterval
-// version : 2.0.0
+// version : 2.1.0-dev
 // author  : Manheart G. W. Earthman = B. A. Bilgekılınç Topraksoy = 土本 智一勇夫剛志 = محمد سهيل البر الترابي
 // license : Community Source-Available License (see LICENSE)
 // supertimeout.js was created during the development of https://speakworldlanguages.app
@@ -7,7 +7,7 @@
 (function (global) {
   "use strict";
 
-  const VERSION = "2.0.0";
+  const VERSION = "2.1.0-dev";
 
   function warn(message) {
     if (typeof console !== "undefined" && console && typeof console.warn === "function") {
@@ -28,6 +28,7 @@
   const MAX_DELAY_MS = 2147483647; // 32-bit signed int limit used by native setTimeout/setInterval
   // The most lateness an interval tick makes up for; capped at delay / 2 per timer.
   const LATE_TICK_TOLERANCE_MS = 50;
+  const NO_DELAY = Symbol("noDelay"); // passed as the delay by DrivenTimer only
   const activeTimers = new Set();
 
   // The global pause lasts from pauseAllSuperTimers() until resumeAllSuperTimers().
@@ -104,6 +105,8 @@
   const kTrack = Symbol("track");
   const kSyncMembers = Symbol("syncMembers");
   const kClear = Symbol("clear");
+  const kName = Symbol("name");
+  const kRequest = Symbol("request");
 
   function isPausable(item) {
     return (typeof item === "object" || typeof item === "function") && item !== null &&
@@ -191,6 +194,11 @@
       if (typeof callback !== "function") {
         throw new Error("SuperTimer needs a valid callback function");
       }
+      this.#callback = callback;
+      this.#args = args;
+      if (delay === NO_DELAY) {
+        return; // delay and remainingTime stay undefined
+      }
       if (typeof delay !== "number" || !Number.isFinite(delay)) {
         throw new Error("SuperTimer delay must be a finite number");
       }
@@ -201,8 +209,6 @@
         throw new Error("SuperTimer delay must not exceed " + MAX_DELAY_MS + " ms");
       }
 
-      this.#callback = callback;
-      this.#args = args;
       this.#delay = Math.ceil(delay);
       this.#remainingTime = this.#delay;
     }
@@ -220,6 +226,9 @@
     }
 
     get remainingTime() {
+      if (this.#delay === undefined) {
+        return undefined;
+      }
       if (this.#status === "completed" || this.#status === "cleared") {
         return 0;
       }
@@ -323,8 +332,8 @@
       return this.#status === "running" && this.#token === token;
     }
 
-    [kInvokeCallback]() {
-      this.#callback.apply(this, this.#args);
+    [kInvokeCallback](args = this.#args) {
+      this.#callback.apply(this, args);
     }
 
     [kComplete]() {
@@ -354,7 +363,7 @@
       }
 
       // Warn only where the call is probably a mistake, at most once per timer.
-      const name = this instanceof SuperInterval ? "SuperInterval" : "SuperTimeout";
+      const name = this[kName];
       let reason = null;
       if (this.#status === "completed" || this.#status === "cleared") {
         reason = "this timer has " + (this.#status === "completed" ? "completed" : "been cleared") +
@@ -467,6 +476,10 @@
       this[kAutoStart]();
     }
 
+    get [kName]() {
+      return "SuperTimeout";
+    }
+
     [kClearNative]() {
       if (this.#timeoutID !== null) {
         clearTimeout(this.#timeoutID);
@@ -498,6 +511,10 @@
       this[kAutoStart]();
     }
 
+    get [kName]() {
+      return "SuperInterval";
+    }
+
     [kClearNative]() {
       if (this.#timeoutID !== null) {
         clearTimeout(this.#timeoutID);
@@ -519,6 +536,88 @@
       this.#timeoutID = id;
     }
   }
+
+  // A timer without a delay, for supertimeout-extras.js. Its ticks come from a driver:
+  //   name                 the name used in warnings
+  //   request(tick)        asks for one later call of tick(time), with time on the performance.now() clock, and returns an id
+  //   cancel(id)           takes a request back
+  //   argument(runningMs)  returns the callback's argument; runningMs is the running time since the last
+  //                        tick, without any time spent paused, or null on the first tick after a start
+  class DrivenTimer extends SuperTimer {
+    #driver;
+    #requestID = null;
+    #runningSince = 0;
+    #runningMs = null;
+
+    constructor(callback, driver) {
+      super(callback, NO_DELAY, []);
+      this.#driver = driver;
+      this[kAutoStart]();
+    }
+
+    get [kName]() {
+      return this.#driver.name;
+    }
+
+    [kStart]() {
+      this.#runningMs = null;
+      super[kStart]();
+    }
+
+    // Called when the timer starts or resumes running, not on every tick.
+    [kSchedule](token) {
+      this.#runningSince = now();
+      this[kRequest](token);
+    }
+
+    // Like SuperInterval, each tick requests the next one before its callback runs.
+    [kRequest](token) {
+      const id = this.#driver.request((time) => {
+        if (this.#requestID !== id || !this[kIsActiveToken](token)) {
+          return;
+        }
+        // A tick's time can be slightly before the timer resumed; that is no running time.
+        const tickTime = Math.max(time, this.#runningSince);
+        const runningMs = this.#runningMs === null ? null : this.#runningMs + tickTime - this.#runningSince;
+        this.#runningSince = tickTime;
+        this.#runningMs = 0;
+        this[kRequest](token);
+        this[kInvokeCallback]([this.#driver.argument(runningMs)]);
+      });
+      this.#requestID = id;
+    }
+
+    [kClearNative]() {
+      if (this.#requestID === null) {
+        return;
+      }
+      this.#driver.cancel(this.#requestID);
+      this.#requestID = null;
+      if (this.#runningMs !== null) {
+        this.#runningMs += Math.max(0, now() - this.#runningSince);
+      }
+    }
+  }
+
+  // The hook for supertimeout-extras.js. Not a public API: it can change in any release.
+  const internals = Object.freeze({
+    revision: 1, // changes when the hook does
+
+    // Makes Class inherit from the timers here, so that it can be defined before this file loads.
+    adopt(Class) {
+      Object.setPrototypeOf(Class.prototype, DrivenTimer.prototype);
+    },
+
+    // Class is the adopted class or a subclass of it. The timer starts at once unless stopped is true.
+    createTimer(Class, callback, driver, stopped) {
+      nextStartsStopped = stopped;
+      try {
+        return Reflect.construct(DrivenTimer, [callback, driver], Class);
+      } finally {
+        nextStartsStopped = false;
+      }
+    },
+  });
 
   // A group is one more hold on each member. It tracks its unfinished timers; a timer remembers its groups.
   class SuperTimerGroup {
@@ -731,5 +830,5 @@
   global.SuperTimerGroup = SuperTimerGroup;
   global.addSuperPausable = addSuperPausable;
   global.removeSuperPausable = removeSuperPausable;
-  Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION }) });
+  Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION, internals }) });
 })(globalThis);

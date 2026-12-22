@@ -60,7 +60,7 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 
 ## Public API
 
-Current names (2.0.0, see `CHANGELOG.md`):
+Current names (released in 2.0.0, see `CHANGELOG.md`):
 
 - Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `addSuperPausable`, `removeSuperPausable`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
@@ -70,6 +70,8 @@ Current names (2.0.0, see `CHANGELOG.md`):
 - Pausing uses independent holds: a timer's own `pause()` and the global pause are separate, and the global pause lasts until `resumeAllSuperTimers()` (see `DESIGN_AND_DECISIONS.md`, “Pause model”).
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
 - Types: `supertimeout.d.ts` describes all of the above for TypeScript 4.9 and newer (see `DESIGN_AND_DECISIONS.md`, “TypeScript types”).
+
+The hidden load marker (`globalThis[Symbol.for("SuperTimeout-JS")]`) also carries `internals`, a hook for `supertimeout-extras.js` only. It is not a public API: leave it out of the README's API reference and the types, and raise its `revision` whenever the hook changes in a way the add-on must know about.
 
 The 1.0 global list `listOfAllTickingSuperTimers` was removed by the confirmed 2.0 break (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not bring it back without a decision.
 

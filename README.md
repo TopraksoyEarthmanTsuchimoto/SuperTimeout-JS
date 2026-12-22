@@ -18,7 +18,7 @@ Add this to your page:
 ```html
 <script src="https://cdn.jsdelivr.net/gh/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS@v2.0.0/supertimeout.js"></script>
 ```
-Or download `supertimeout.js`, put it next to your page, and add:
+Or download [`supertimeout.js`](https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS/blob/v2.0.0/supertimeout.js), put it next to your page, and add:
 ```html
 <script src="supertimeout.js"></script>
 ```
