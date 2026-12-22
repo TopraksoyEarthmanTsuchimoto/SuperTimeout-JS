@@ -167,7 +167,7 @@ declare function resumeAllSuperTimers(): void;
 /** Alias of `resumeAllSuperTimers()`. */
 declare function unpauseAllSuperTimers(): void;
 
-/** The number of running or paused timers. */
+/** The number of running or paused timers, in every copy of the library that shares the global pause. */
 declare function getActiveSuperTimerCount(): number;
 
 /**

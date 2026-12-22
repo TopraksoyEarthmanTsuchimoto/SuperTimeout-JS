@@ -1332,6 +1332,25 @@ test("FrameLoop finds the core whichever file loads first, and says clearly when
   }
 });
 
+test("a FrameLoop follows the global pause of another copy of the core, whose groups refuse it", () => {
+  const { ctx, FrameLoop, frame } = loadFrames();
+  const own = ctx.SuperTimeout;
+  const guardKey = 'Symbol.for("SuperTimeout-JS")';
+  vm.runInContext(coreSource.replace(guardKey, 'Symbol("separate copy")'), ctx);
+  assert.notEqual(ctx.SuperTimeout, own);
+  let calls = 0;
+  const loop = new FrameLoop(() => (calls += 1));
+  frame();
+  ctx.pauseAllSuperTimers();
+  frame();
+  assert.deepEqual([calls, loop.status], [1, "paused"]);
+  ctx.resumeAllSuperTimers();
+  frame();
+  assert.equal(calls, 2);
+  assert.throws(() => new ctx.SuperTimerGroup().add(loop), /does not accept a timer from another copy/);
+  loop.clear();
+});
+
 test("FrameLoop names the browser function that is missing", () => {
   for (const name of ["requestAnimationFrame", "cancelAnimationFrame"]) {
     const { ctx, FrameLoop } = loadFrames();

@@ -36,8 +36,26 @@
 
   // The global pause lasts from pauseAllSuperTimers() until resumeAllSuperTimers().
   // Each global pause gets a new id, so a timer's ignoreGlobalPause exception ends with it.
-  let globalPaused = false;
-  let globalPauseId = 0;
+  // Separate copies with the same major version share it. Later 2.x versions must keep this shape.
+  const globalPause = connectToOtherCopies() || { protocol: 1, paused: false, pauseId: 0, copies: new Set() };
+
+  function connectToOtherCopies() {
+    const kShared = Symbol.for("SuperTimeout-JS shared pause");
+    if (!global[kShared]) {
+      Object.defineProperty(global, kShared, { value: {} }); // major version -> shared global pause
+    }
+    const majors = global[kShared];
+    const major = VERSION.split(".")[0];
+    const separate = Object.keys(majors).filter((key) => key !== major || majors[key].protocol !== 1);
+    if (separate.length > 0) {
+      warn("SuperTimeout-JS " + VERSION + " cannot share pauseAllSuperTimers() with the copy of version " +
+        separate.join(".x and ") + ".x that is also loaded; each pauses only its own timers.");
+    }
+    if (!majors[major]) {
+      majors[major] = { protocol: 1, paused: false, pauseId: 0, copies: new Set() };
+    }
+    return majors[major].protocol === 1 ? majors[major] : null;
+  }
 
   // Pausables are objects with pause() and resume(). Each record says which sources may hold it.
   // Records are weak, so a dropped group and its pausables can be garbage-collected together.
@@ -132,7 +150,7 @@
     if (!record) {
       return;
     }
-    let held = record.global && globalPaused;
+    let held = record.global && globalPause.paused;
     for (const group of record.groups) {
       held = held || group.isPaused;
     }
@@ -258,7 +276,7 @@
     }
 
     [kHeldByGlobal]() {
-      return globalPaused && this.#exemptPauseId !== globalPauseId;
+      return globalPause.paused && this.#exemptPauseId !== globalPause.pauseId;
     }
 
     [kIsHeld]() {
@@ -433,7 +451,7 @@
         changed = true;
       }
       if (ignoreGlobalPause && this[kHeldByGlobal]()) {
-        this.#exemptPauseId = globalPauseId;
+        this.#exemptPauseId = globalPause.pauseId;
         changed = true;
       }
       this[kSync]();
@@ -671,6 +689,10 @@
       if (item instanceof SuperTimer) {
         return item[kLink](this);
       }
+      const foreign = kindInOtherCopy(item);
+      if (foreign) {
+        throw new Error("SuperTimerGroup.add() does not accept a " + foreign + " from another copy of SuperTimeout-JS");
+      }
       if (!isPausable(item)) {
         throw new Error("SuperTimerGroup.add() needs a SuperTimeout, a SuperInterval, or an object with pause() and resume() methods");
       }
@@ -743,20 +765,59 @@
     }
   }
 
-  // The global pause can change only pausables added with subscribeToPauseAllSuperTimers().
-  function syncAllPausables(caller) {
+  // What the other copies call. Like the object that holds it, this shape must stay the same in 2.x.
+  const thisCopy = {
+    syncTimers() {
+      for (const timer of [...activeTimers]) {
+        timer[kSync]();
+      }
+    },
+
+    // The global pause can change only pausables added with subscribeToPauseAllSuperTimers().
+    syncPausables(errors) {
+      for (const item of [...globalPausables]) {
+        syncPausable(item, errors);
+      }
+    },
+
+    countActive() {
+      return activeTimers.size;
+    },
+
+    kindOf(item) {
+      return item instanceof SuperTimer ? "timer" : item instanceof SuperTimerGroup ? "group" : null;
+    },
+  };
+  globalPause.copies.add(thisCopy);
+
+  function kindInOtherCopy(item) {
+    for (const copy of globalPause.copies) {
+      const kind = copy === thisCopy ? null : copy.kindOf(item);
+      if (kind) {
+        return kind;
+      }
+    }
+    return null;
+  }
+
+  function syncAllCopies(caller) {
+    const copies = [...globalPause.copies];
+    for (const copy of copies) {
+      copy.syncTimers();
+    }
     const errors = [];
-    for (const item of [...globalPausables]) {
-      syncPausable(item, errors);
+    for (const copy of copies) {
+      copy.syncPausables(errors);
     }
     throwCollected(errors, caller);
   }
 
   function checkNotTimerOrGroup(item, caller) {
-    if (item instanceof SuperTimer) {
+    const foreign = kindInOtherCopy(item);
+    if (item instanceof SuperTimer || foreign === "timer") {
       throw new Error(caller + " does not accept a timer; timers already follow pauseAllSuperTimers()");
     }
-    if (item instanceof SuperTimerGroup) {
+    if (item instanceof SuperTimerGroup || foreign === "group") {
       throw new Error(caller + " does not accept a SuperTimerGroup; pause-all must not release a group's pause");
     }
   }
@@ -810,26 +871,20 @@
   }
 
   function pauseAllSuperTimers() {
-    if (globalPaused) {
+    if (globalPause.paused) {
       return;
     }
-    globalPaused = true;
-    globalPauseId += 1;
-    for (const timer of [...activeTimers]) {
-      timer[kSync]();
-    }
-    syncAllPausables("pauseAllSuperTimers()");
+    globalPause.paused = true;
+    globalPause.pauseId += 1;
+    syncAllCopies("pauseAllSuperTimers()");
   }
 
   function resumeAllSuperTimers() {
-    if (!globalPaused) {
+    if (!globalPause.paused) {
       return;
     }
-    globalPaused = false;
-    for (const timer of [...activeTimers]) {
-      timer[kSync]();
-    }
-    syncAllPausables("resumeAllSuperTimers()");
+    globalPause.paused = false;
+    syncAllCopies("resumeAllSuperTimers()");
   }
 
   // Backward-compatible alias for resumeAllSuperTimers
@@ -838,7 +893,11 @@
   }
 
   function getActiveSuperTimerCount() {
-    return activeTimers.size;
+    let count = 0;
+    for (const copy of globalPause.copies) {
+      count += copy.countActive();
+    }
+    return count;
   }
 
   global.SuperTimeout = SuperTimeout;

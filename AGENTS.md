@@ -82,6 +82,8 @@ Current names (released in 2.0.0 unless marked otherwise, see `CHANGELOG.md`):
 
 The hidden load marker (`globalThis[Symbol.for("SuperTimeout-JS")]`) also carries `internals`, a hook for `supertimeout-extras.js` only. It is not a public API: leave it out of the README's API reference and the types, and raise its `revision` whenever the hook changes in a way the add-on must know about.
 
+A second hidden property, `globalThis[Symbol.for("SuperTimeout-JS shared pause")]`, lets separate copies share the global pause (see `DESIGN_AND_DECISIONS.md`, “Copies share the global pause, not the library”). Once 2.1.0 is released, its shape, and the four functions that each copy adds to it, must stay the same in every 2.x version.
+
 The 1.0 global list `listOfAllTickingSuperTimers` was removed by the confirmed 2.0 break (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not bring it back without a decision.
 
 - **Additive changes are preferred.**
@@ -116,7 +118,7 @@ TopraksoyEarthmanTsuchimoto is a frontend developer. On Node, npm, ESM vs CJS, C
 | Build | Role |
 |---|---|
 | Classic / IIFE (CDN, `<script>`) | Assign every global listed under “Public API” (timers, `SuperTimerGroup`, pause/resume-all, the pausable functions, **all aliases**, and `getActiveSuperTimerCount`) on **`globalThis`** (not `window` / `global` detect). The add-on's file assigns only `SuperTimeoutExtras`. |
-| ESM (and CJS if added) | Named `export` only. **Do not** write to `globalThis`. |
+| ESM (no CJS, decided 2026-12-22) | Named `export` only. **Do not** write to `globalThis`, except the hidden shared-pause property. |
 
 The license is decided: the Community Source-Available License in `LICENSE` (see `DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not change it or publish anything without a go-ahead.
 

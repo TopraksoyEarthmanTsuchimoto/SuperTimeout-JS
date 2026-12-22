@@ -14,8 +14,8 @@ Found by the document check on 2026-12-22. Take these up one at a time; nothing 
   - Done (2026-12-22): both README files say to include `LICENSE`, and the four shipped files start with a copyright and license notice (see `DESIGN_AND_DECISIONS.md`, “Copies carry `LICENSE`, and the shipped files carry a copyright notice”).
 - [x] **Old code comments that are not in `TRIMMED.md`**
   - Done (2026-12-22): 90 comments from every earlier version of `supertimeout.js` are archived there, in the section “Older comments that were not archived when they were removed”. The earlier license lines and version numbers are left out on purpose.
-- [ ] **How `FrameLoop` finds the core in the npm package**
-  - It belongs to packaging; see “Do not leak internals on `globalThis` in the module build” in section 3.
+- [x] **How `FrameLoop` finds the core in the npm package**
+  - Decided (2026-12-22): with a normal `import` of the core (see `DESIGN_AND_DECISIONS.md`, “Copies share the global pause, not the library”). It is built together with the ESM files.
 
 The copyright years 2024–2027 in `LICENSE` are intentional (confirmed by the owner, 2026-12-22). Do not “correct” them.
 
@@ -123,7 +123,7 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
     - Done (2026-12-22): `FrameLoop`, in `supertimeout-extras.js`, with 15 tests. Checked in headless Chrome 159, Edge 159, and Firefox 162: on a page, in a dedicated worker drawing on an `OffscreenCanvas`, in a hidden tab, and with a slow page; 20 random pauses left its times within 9 ms of the clock. In shared workers, and in Chrome's and Edge's workers started by another worker, creating a loop throws a clear error.
     - Done (2026-12-22): `supertimeout-extras.d.ts` with `types/check-extras.ts` (30 mistakes that must not compile), on TypeScript 4.9.5 and 7.1.2, for pages and for Web Worker projects. The detailed README has a section on the add-on, marked as coming in 2.1.0; its examples were run unchanged in headless Chrome 159, Edge 159, and Firefox 162.
     - In the detailed README, change `addSuperPausable()` / `removeSuperPausable()` to `subscribeToPauseAllSuperTimers()` / `unsubscribeFromPauseAllSuperTimers()` when 2.1.0 is released, and mention the old names as aliases. The core's side is done (2026-12-22).
-    - When 2.1.0 is released, in the detailed README: remove the “Coming in 2.1.0” note, reword “It is one file with no dependencies, about 23 KB”, and change its `v2.0.0` links (the library, its source, and its types) to `v2.1.0`. In `README.md`, change the `v2.0.0` links too, and add a line or two about the add-on.
+    - When 2.1.0 is released, in the detailed README: remove the “Coming in 2.1.0” note, reword “It is one file with no dependencies, about 23 KB”, and change its `v2.0.0` links (the library, its source, and its types) to `v2.1.0`. In `README.md`, change the `v2.0.0` links too, and add a line or two about the add-on. Also describe in the detailed README how several copies share the global pause (“Installation”, `getActiveSuperTimerCount()`), with its limits: a separate 2.0.0 copy, an object subscribed in two copies, and test tools that reload modules.
     - When 2.1.0 is released, in the notice at the top of the four shipped files: change `2.1.0-dev` to `2.1.0`, and the `LICENSE` link from `blob/main` to `blob/v2.1.0`. Change the link back to `blob/main` when the next `-dev` version starts.
     - Done (2026-12-22): README recipes for pausing Howler, GSAP, and Lottie along with super timers, in the detailed README, “Howler, GSAP, and Lottie”. Their code was run as written there with the real libraries (Howler 2.2.4, GSAP 3.15.1, lottie-web 5.13.0) in the desktop app's Chromium browser, against 2.0.0 and 2.1.0-dev, and with both of Howler's sound modes. Not run in Firefox or on the floor devices.
     - Done (2026-12-22): the add-on's checks as logged in “Add-on testing”: current headless Chrome, Edge and Firefox (page and dedicated worker), then the owner's Windows 7 PC and old Android phone.
@@ -134,6 +134,7 @@ The 1.0 surface was a pair of classes plus a few globals. That is fine as a v1 s
       - **Done on Windows 7, Chrome 109.0.5414.120 (2026-12-22):** the same files, and every check passed, including `AudioContext` (26 rounds) and a real autoplay refusal. Frame times in its workers are on the right clock. A worker started by another worker throws the clear error. Hidden for 166 s, a 1 s `SuperInterval` ticked 59 times and the browser's own `setInterval` 61 times: two wake-ups came more than 50 ms late, which costs one beat each, as logged.
       - **Done on Windows 7, Firefox 115.37.0esr (2026-12-22), the Firefox floor itself:** the same files, and every check passed, including `AudioContext` (23 rounds) and a real autoplay refusal. A nested `<svg>` shares its parent's clock, and a worker started by another worker runs a loop, as in current Firefox. Hidden for 300 s, a 1 s `SuperInterval` ticked 300 times and the browser's own `setInterval` 189 times.
       - **The add-on's device check for 2.1.0 is complete.** Not run: Chrome 96, Samsung Internet 17, and Edge 109.
+      - **Open: check the core again on the phone.** `supertimeout.js` changed after that check (the shared global pause, 2026-12-22). Before 2.1.0, the final files run on the owner's Android phone only; the owner chose not to repeat the Windows 7 PC, so Chrome 109 and Firefox 115 have run only the earlier core.
 
 - [ ] **A separate add-on for Howler (2.2.0, after 2.1.0 is released)**
   - Decided (2026-12-22, see `DESIGN_AND_DECISIONS.md`, “Howler gets its own add-on in 2.2.0; until then, a README recipe”). Names, API, and behavior are still open.
@@ -158,7 +159,7 @@ A script tag on GitHub Pages is not a product.
   - `package.json` with name, version, description, license, repository, `main` / `module` / `exports`, `files`.
   - Support ESM and a browser IIFE (script-tag) build so existing HTML demos still work.
   - Optional: CJS if you care about older Node bundlers.
-  - Order (decided 2026-12-21 and 2026-12-22, see `DESIGN_AND_DECISIONS.md`): packaging comes after the add-on. The first npm version is 2.1.0 and carries the core and the add-on, with the add-on as a second entry point, `supertimeout-js/extras`. Nothing about packaging itself is decided yet.
+  - Order (decided 2026-12-21 and 2026-12-22, see `DESIGN_AND_DECISIONS.md`): packaging comes after the add-on. The first npm version is 2.1.0 and carries the core and the add-on, with the add-on as a second entry point, `supertimeout-js/extras`. Decided on 2026-12-22: the name, `supertimeout-js`, the formats, script tag and ESM without CommonJS, and how several copies share the global pause. The rest of packaging is still open.
 
 - [x] **TypeScript types**
   - Either convert the source to TypeScript or add JSDoc + a committed `.d.ts`. Commercial consumers will not guess the API.
@@ -179,10 +180,12 @@ A script tag on GitHub Pages is not a product.
 
 - [ ] **Do not leak internals on `globalThis` in the module build**
   - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `SuperTimerGroup`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers`, `getActiveSuperTimerCount`, `subscribeToPauseAllSuperTimers`, `unsubscribeFromPauseAllSuperTimers`, and their aliases `addSuperPausable` and `removeSuperPausable` to `globalThis`. The add-on's file attaches only `SuperTimeoutExtras`.
-  - ESM build must export them and must not write to `globalThis` at all.
+  - ESM build must export them and must not write to `globalThis` at all. *(Amended on 2026-12-22: except the hidden shared-pause property.)*
   - Decide here how two loaded copies share (or refuse to share) one registry; see the High finding in `BUG_HUNT_FINDINGS.md`.
   - Progress (2026-12-20): the script-tag file now keeps the first loaded copy (decision logged in `DESIGN_AND_DECISIONS.md`). Still open: how an ESM copy and a script copy on the same page should share timers.
   - Open (found 2026-12-22): `FrameLoop` finds the core through the hidden marker on `globalThis`. If the ESM build writes nothing there, an ESM core and `supertimeout-js/extras` cannot connect. Settle it together with the question above.
+  - Decided and built in the core (2026-12-22): copies share the global pause, not the library (see `DESIGN_AND_DECISIONS.md`, “Copies share the global pause, not the library”). Nine new tests. Random comparisons, 40 steps per run: 6,000 runs of the new core against the previous one, and 12,000 runs of three connected copies against a single copy, showed no difference. Without a small random wait between steps, one of about 4,000 other runs differed, because two timers of different copies were due at the same moment and ran in another order.
+  - Left for the ESM build: the exports, the warning when a 2.0.0 script loaded first, the add-on's `import` of the core, and a test that a bundler keeps the shared property.
 
 ---
 

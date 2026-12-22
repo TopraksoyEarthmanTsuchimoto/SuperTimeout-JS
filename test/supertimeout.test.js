@@ -161,6 +161,164 @@ test("loading twice in an environment without console does not throw", (t) => {
   assert.doesNotThrow(() => vm.runInContext(otherVersion, ctx));
 });
 
+const libraryNames = ["SuperTimeout", "SuperInterval", "SuperTimerGroup", "pauseAllSuperTimers", "resumeAllSuperTimers", "getActiveSuperTimerCount", "subscribeToPauseAllSuperTimers", "unsubscribeFromPauseAllSuperTimers"];
+
+// Loads one more copy that does not stop at the load guard, as a bundled or imported copy will not.
+// Returns its functions and leaves the globals as they were.
+function loadSeparateCopy(ctx, change = (source) => source) {
+  const guardKey = 'Symbol.for("SuperTimeout-JS")';
+  assert.equal(sourceCode.split(guardKey).length, 2);
+  const before = libraryNames.map((name) => ctx[name]);
+  vm.runInContext(change(sourceCode.replace(guardKey, 'Symbol("separate copy")')), ctx);
+  const copy = Object.fromEntries(libraryNames.map((name) => [name, ctx[name]]));
+  libraryNames.forEach((name, i) => (ctx[name] = before[i]));
+  assert.notEqual(copy.SuperTimeout, ctx.SuperTimeout);
+  return copy;
+}
+
+const withVersion = (version) => (source) => source.replace(/const VERSION = "[^"]*";/, 'const VERSION = "' + version + '";');
+
+test("separate copies share the global pause, whichever copy starts or ends it", (t) => {
+  const a = loadLibrary(t);
+  const warnings = captureWarnings(a);
+  const b = loadSeparateCopy(a);
+  const c = loadSeparateCopy(a, withVersion("2.99.0"));
+  const fired = [];
+  const timers = [a, b, c].map((copy, i) => new copy.SuperTimeout(() => fired.push(i), 100));
+  const events = [];
+  [a, b, c].forEach((copy, i) => copy.subscribeToPauseAllSuperTimers({
+    pause: () => events.push("pause " + i),
+    resume: () => events.push("resume " + i),
+  }));
+
+  for (const [pauser, resumer] of [[a, b], [b, c], [c, a]]) {
+    t.mock.timers.tick(10);
+    pauser.pauseAllSuperTimers();
+    resumer.pauseAllSuperTimers(); // already paused: does nothing
+    assert.deepEqual(timers.map((timer) => timer.status), ["paused", "paused", "paused"]);
+    t.mock.timers.tick(1000);
+    resumer.resumeAllSuperTimers();
+    assert.deepEqual(timers.map((timer) => timer.remainingTime), Array(3).fill(timers[0].remainingTime));
+  }
+  assert.deepEqual(events.slice(0, 6), ["pause 0", "pause 1", "pause 2", "resume 0", "resume 1", "resume 2"]);
+  assert.equal(events.length, 18);
+  assert.equal(timers[0].remainingTime, 70);
+  t.mock.timers.tick(70);
+  assert.deepEqual(fired, [0, 1, 2]);
+  assert.deepEqual(warnings, []);
+});
+
+test("a copy that loads during a global pause starts paused, and the count covers every copy", (t) => {
+  const a = loadLibrary(t);
+  const early = new a.SuperTimeout(() => {}, 100);
+  a.pauseAllSuperTimers();
+  const b = loadSeparateCopy(a);
+  const late = new b.SuperInterval(() => {}, 100);
+  assert.deepEqual([late.status, late.getPausedBy().global], ["paused", true]);
+  assert.deepEqual([a.getActiveSuperTimerCount(), b.getActiveSuperTimerCount()], [2, 2]);
+  b.resumeAllSuperTimers();
+  assert.deepEqual([early.status, late.status], ["running", "running"]);
+  early.clear();
+  assert.deepEqual([a.getActiveSuperTimerCount(), b.getActiveSuperTimerCount()], [1, 1]);
+  late.clear();
+});
+
+test("ignoreGlobalPause ends with that global pause, also when another copy starts the next one", (t) => {
+  const a = loadLibrary(t);
+  const b = loadSeparateCopy(a);
+  const timer = new a.SuperTimeout(() => {}, 1000);
+  b.pauseAllSuperTimers();
+  assert.equal(timer.resume({ ignoreGlobalPause: true }), true);
+  assert.equal(timer.status, "running");
+  b.resumeAllSuperTimers();
+  b.pauseAllSuperTimers();
+  assert.equal(timer.status, "paused");
+  a.resumeAllSuperTimers();
+  timer.clear();
+});
+
+test("errors from pausables in several copies are collected, and every copy still pauses", (t) => {
+  const a = loadLibrary(t);
+  const b = loadSeparateCopy(a);
+  const timers = [new a.SuperTimeout(() => {}, 100), new b.SuperTimeout(() => {}, 100)];
+  for (const [copy, name] of [[a, "first"], [b, "second"]]) {
+    copy.subscribeToPauseAllSuperTimers({ pause() { throw new Error(name); }, resume() {} });
+  }
+  assert.throws(() => b.pauseAllSuperTimers(), (error) => {
+    assert.equal(error.name, "AggregateError");
+    assert.deepEqual([...error.errors].map((inner) => inner.message), ["first", "second"]);
+    return true;
+  });
+  assert.deepEqual(timers.map((timer) => timer.status), ["paused", "paused"]);
+  a.resumeAllSuperTimers();
+  timers.forEach((timer) => timer.clear());
+});
+
+test("a pausable that ends the global pause at once leaves every copy running", (t) => {
+  const a = loadLibrary(t);
+  const b = loadSeparateCopy(a);
+  const timers = [new a.SuperTimeout(() => {}, 100), new b.SuperTimeout(() => {}, 100)];
+  const calls = [];
+  a.subscribeToPauseAllSuperTimers({ pause: () => b.resumeAllSuperTimers(), resume() {} });
+  b.subscribeToPauseAllSuperTimers({ pause: () => calls.push("pause"), resume: () => calls.push("resume") });
+  a.pauseAllSuperTimers();
+  assert.deepEqual(timers.map((timer) => timer.status), ["running", "running"]);
+  assert.equal(calls.length % 2, 0);
+  timers.forEach((timer) => timer.clear());
+});
+
+test("groups and the global pause refuse timers and groups from another copy", (t) => {
+  const a = loadLibrary(t);
+  const b = loadSeparateCopy(a);
+  const group = new a.SuperTimerGroup("a");
+  const timer = new b.SuperTimeout(() => {}, 100);
+  const idle = b.SuperInterval.createStopped(() => {}, 100);
+  const foreignGroup = new b.SuperTimerGroup("b");
+  for (const item of [timer, idle]) {
+    assert.throws(() => group.add(item), /add\(\) does not accept a timer from another copy of SuperTimeout-JS/);
+    assert.throws(() => a.subscribeToPauseAllSuperTimers(item), /does not accept a timer; timers already follow/);
+  }
+  assert.throws(() => group.add(foreignGroup), /add\(\) does not accept a group from another copy/);
+  assert.throws(() => a.subscribeToPauseAllSuperTimers(foreignGroup), /does not accept a SuperTimerGroup/);
+  assert.equal(group.size, 0);
+  assert.equal(group.add({ pause() {}, resume() {} }), true);
+  assert.equal(foreignGroup.add(timer), true);
+  timer.clear();
+});
+
+test("copies that cannot share the global pause stay separate and warn", (t) => {
+  const shape = "protocol: 1, paused: false, pauseId: 0, copies: new Set() }";
+  assert.equal(sourceCode.split(shape).length, 3);
+  for (const [change, named] of [
+    [withVersion("3.0.0"), /3\.0\.0 .*version 2\.x/],
+    [(source) => source.replaceAll("protocol: 1", "protocol: 2").replaceAll("protocol !== 1", "protocol !== 2").replaceAll("protocol === 1", "protocol === 2"), /version 2\.x/],
+  ]) {
+    const a = loadLibrary(t);
+    const warnings = captureWarnings(a);
+    const b = loadSeparateCopy(a, change);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], named);
+    const timers = [new a.SuperTimeout(() => {}, 100), new b.SuperTimeout(() => {}, 100)];
+    a.pauseAllSuperTimers();
+    assert.deepEqual(timers.map((timer) => timer.status), ["paused", "running"]);
+    b.pauseAllSuperTimers();
+    a.resumeAllSuperTimers();
+    assert.deepEqual(timers.map((timer) => timer.status), ["running", "paused"]);
+    assert.deepEqual([a.getActiveSuperTimerCount(), b.getActiveSuperTimerCount()], [1, 1]);
+    timers.forEach((timer) => timer.clear());
+    t.mock.timers.reset();
+  }
+});
+
+test("the shared global pause is one hidden property, and a second script copy does not join it", (t) => {
+  const { ctx } = loadTwice(t, sourceCode);
+  const key = Symbol.for("SuperTimeout-JS shared pause");
+  const { enumerable, writable, configurable, value } = Object.getOwnPropertyDescriptor(ctx, key);
+  assert.deepEqual([enumerable, writable, configurable], [false, false, false]);
+  assert.deepEqual(Object.keys(value), ["2"]);
+  assert.equal(value[2].copies.size, 1);
+});
+
 test("SuperTimeout passes extra arguments to the callback, with this as the timer, also after restart", (t) => {
   const { SuperTimeout } = loadLibrary(t);
   const calls = [];

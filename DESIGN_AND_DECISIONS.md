@@ -893,6 +893,51 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** Games are a primary goal and many web games use Howler, but the recipe covers the main need, so 2.1.0 does not have to wait.
 - **Consequence:** The add-on is a new shipped file, with its own types, tests, documentation, and device check. It is designed after 2.1.0 is released.
 
+### 2026-12-22 — The npm package is named `supertimeout-js`
+
+- **Choice:** `supertimeout-js`, with the add-on as `supertimeout-js/extras`. If npm refuses the name, the fallback is the same name under the owner's npm account (`@account/supertimeout-js`).
+- **Alternatives considered:**
+  - `supertimeout`: shorter, but `super-timeout` exists, and npm blocks new names that differ from an existing one only in punctuation.
+  - The name under the owner's account from the start: cannot clash, but is longer and harder to remember.
+- **Compatibility impact:** None.
+- **Why:** It matches the project's name; npm names must be lowercase.
+- **Consequence:** The name was not taken on 2026-12-22, but nothing reserves it. Whether npm accepts it is known only at the first publish, which the owner does.
+
+### 2026-12-22 — The package ships the script-tag file and ESM, not CommonJS
+
+- **Choice:** Two formats: the classic script-tag file and ESM (`import`). No CommonJS build.
+- **Alternatives considered:**
+  - Adding CommonJS: an app that uses both `import` and `require` could get two copies of the library, and `pauseAllSuperTimers()` would reach only one copy's timers.
+- **Compatibility impact:** Toolchain only; browsers are not affected. Older versions of Node that cannot `require()` an ESM file cannot load the package that way, and some test tools, such as Jest with its default settings, need extra setup.
+- **Why:** Current Node versions, including the tested 22, 24, and 26, can load ESM with `require()`. Adding CommonJS later breaks nothing; removing it later would.
+- **Consequence:** The detailed README says how to load the package in Node, and `require()` of the ESM file is tested on Node 22, 24, and 26 before the release.
+
+### 2026-12-22 — Copies share the global pause, not the library
+
+*(Amends the packaging plan in `AGENTS.md`, which said that the ESM build writes nothing to `globalThis`.)*
+
+- **Choice:**
+  1. `pauseAllSuperTimers()` and `resumeAllSuperTimers()` reach every copy of the library from 2.1.0 on with the same major version, in any loading order. A copy that loads during a global pause starts paused.
+  2. Each copy keeps its own classes and groups. A timer or group from another connected copy is refused by `group.add()` and by the functions that subscribe to the global pause, with an error that says why.
+  3. The copies meet at one new hidden property, `globalThis[Symbol.for("SuperTimeout-JS shared pause")]`. The ESM build adds no visible globals.
+  4. `getActiveSuperTimerCount()` counts the timers of all connected copies.
+  5. The add-on's ESM build gets the core with a normal `import`.
+  6. Copies that cannot connect print a console warning wherever that can be detected.
+  - A second script-tag copy still steps aside for the first, as before.
+- **Alternatives considered:**
+  - ESM writes nothing: timers split silently, and `FrameLoop` could not find an ESM core.
+  - ESM only reads the script's marker: depends on loading order, and two ESM copies still split.
+  - The first copy's classes serve every copy: fails when the first copy is older and lacks something that the later one exports.
+  - Reusing the existing hidden marker: a 2.0.0 script that loads after an ESM copy would step aside without defining its globals, and break the page.
+- **Compatibility impact:** None. No newer syntax or browser feature is used.
+- **Why:** “Pause all” must mean all. Reviewed by Codex, which proposed sharing only the pause. Measured with two copies before the change: a group of one copy accepted a timer of the other, and when the group resumed, it also resumed a timer that had been paused by its own `pause()`.
+- **Consequence:**
+  - Later 2.x versions must keep the shape of the shared object.
+  - A separate 2.0.0 copy stays unconnected. When it loads after an ESM copy, nothing can warn.
+  - An object subscribed in two copies gets `pause()` and `resume()` from each.
+  - Test tools that reload modules keep the shared pause, so tests should call `resumeAllSuperTimers()` when they finish.
+  - The core changed after the device check. By the owner's choice, only the Android phone (Chrome 106) runs the check page again before 2.1.0, not the Windows 7 PC (Chrome 109, Firefox 115).
+
 ---
 
 ## Template for later entries
