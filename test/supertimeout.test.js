@@ -144,7 +144,8 @@ test("loading a different version second warns once and keeps the first copy", (
 
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /9\.9\.9/);
-  assert.match(warnings[0], /2\.0\.0-dev/);
+  const ownVersion = sourceCode.match(/const VERSION = "([^"]*)";/)[1];
+  assert.ok(warnings[0].includes(ownVersion));
   assert.equal(ctx.SuperTimeout.name, "SuperTimeout");
 
   const timer = new ctx.SuperTimeout(() => {}, 100);

@@ -3,7 +3,7 @@ Ever wished you could pause and resume all the timers in your app?
 
 With this JavaScript library, you can replace selected `setTimeout`s and `setInterval`s with `SuperTimeout`s and `SuperIntervals`, then pause and resume those timers all at once, one at a time, or in [groups](#timer-groups). It is one file with no dependencies, about 23 KB before minifying, and it runs in browsers, in Web Workers, and in Node.
 
-> **Version note:** This README describes version 2.0.0, which is still in development. See [Installation](#installation) for how to load it, and [Upgrading from 1.0](#upgrading-from-10) if your code was written for 1.0.
+> **Version note:** This README describes version 2.0.0. If your code was written for 1.0, see [Upgrading from 1.0](#upgrading-from-10).
 
 ## What it pauses, and what it doesn't
 It pauses only its own timers, not the whole page: CSS animations, audio and video, `requestAnimationFrame` loops, regular `setTimeout`s and `setInterval`s, and network requests keep running unless your code pauses them too.
@@ -51,13 +51,15 @@ Get `supertimeout.js`, host it with your own files, and include it in your HTML 
 ```html
 <script src="/the/path/to/supertimeout.js">/*Pausable timeouts and intervals*/</script>
 ```
-`supertimeout.js` on the `main` branch is the in-development 2.0.0 described here, and it can change until 2.0.0 is released.
-
-A CDN link that names a fixed version will be published with the 2.0.0 release.
+Or load version 2.0.0 from the jsDelivr CDN:
+```html
+<script src="https://cdn.jsdelivr.net/gh/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS@v2.0.0/supertimeout.js"></script>
+```
+This link always gives you version 2.0.0. To move to a newer version, change the version number in the link.
 
 Loading `supertimeout.js` more than once on the same page is safe, for example when a plugin brings its own copy. The first copy that loads is kept and the later ones do nothing, so `pauseAllSuperTimers()` still reaches every timer. If a later copy is a different version, a warning appears in the browser console naming both versions.
 
-Do not load `@main` from a CDN. It follows the `main` branch, so your page would switch versions without warning. Older copies of this README suggested `@main`. If your page uses it, it already receives the in-development 2.0.0. See [Upgrading from 1.0](#upgrading-from-10), and switch to a copy you host yourself or to the 2.0.0 link once it is published.
+Do not load `@main` from a CDN. It follows the `main` branch, so your page would switch versions without warning. Older copies of this README suggested `@main`. If your page uses it, it already receives 2.0.0 or newer. See [Upgrading from 1.0](#upgrading-from-10), and switch to the 2.0.0 link above or to a copy you host yourself.
 
 There is no npm package yet. Ways to load the library with `import` or `require` come with the package (see [Browser and Node support](#browser-and-node-support)).
 
@@ -354,7 +356,7 @@ SuperTimeout-JS uses no `window`, `document`, or other page-only features, so it
 * Safari 14.1 or newer, judging by documented feature support. No version of Safari has been tested.
 * Not Internet Explorer, in any version.
 
-These minimum versions come from documented feature support (MDN's compatibility data), not from running those browsers. The newest features the file uses are `#` private fields (Chrome 74, Firefox 90, Safari 14.1), `AggregateError` (Chrome 85, Firefox 79, Safari 14), and `globalThis` (Chrome 71, Firefox 65, Safari 12.1). Test runs use current versions of Chrome, Edge, and Firefox, in a page and in a Web Worker.
+These minimum versions come from documented feature support (MDN's compatibility data). The newest features the file uses are `#` private fields (Chrome 74, Firefox 90, Safari 14.1), `AggregateError` (Chrome 85, Firefox 79, Safari 14), and `globalThis` (Chrome 71, Firefox 65, Safari 12.1). Test runs use current versions of Chrome, Edge, and Firefox, in a page and in a Web Worker. Before the 2.0.0 release, the same checks also passed on real devices: Chrome 109 and Firefox 115 ESR on Windows 7, and Chrome 106 on Android 6. Chrome 96, Samsung Internet 17, and Edge 109 have not been run.
 
 **Node:** tested on Node 22, 24, and 26; older versions are not tested. By documented feature support, the file loads on Node 12 or newer, but `AggregateError`, which it uses when several pausables throw, came in Node 15. Below Node 16 it measures time with `Date.now()` instead of `performance.now()`. There is no npm package yet: ways to load the library with `import` or `require` come with the package.
 
@@ -376,7 +378,7 @@ What they cannot do:
 ## Versioning
 Releases follow [semantic versioning](https://semver.org/): a version that can break existing code gets a new major number, new features a new minor number, and fixes a new patch number. [CHANGELOG.md](./CHANGELOG.md) lists what changed in each version.
 
-Until 2.0.0 is released, the file's version is `2.0.0-dev`, and anything in it can still change. The version is in the comment at the top of `supertimeout.js`.
+The version is in the comment at the top of `supertimeout.js`. If it ends in `-dev`, that copy is still in development, and anything new in it can change.
 
 ## Upgrading from 1.0
 Version 2.0.0 fixes several timing bugs (see [CHANGELOG.md](./CHANGELOG.md)) and changes some of the API. If your code was written for 1.0, check these:

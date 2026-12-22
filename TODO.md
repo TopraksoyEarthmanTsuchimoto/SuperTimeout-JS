@@ -128,7 +128,7 @@ A script tag on GitHub Pages is not a product.
 
 - [x] **Semantic versioning and `CHANGELOG.md`**
   - Current code is “version 1.0” in a comment. Start real semver. Breaking API changes (registry hidden, `unpause` renamed, getter for remaining time) belong in a documented major.
-  - Done: `CHANGELOG.md` targets 2.0.0 (decision logged 2026-12-20). The `supertimeout.js` header comment, its `VERSION` constant, and the first line of `supertimeout.d.ts` say `2.0.0-dev` until release; change all three to `2.0.0` when releasing.
+  - Done: `CHANGELOG.md` targets 2.0.0 (decision logged 2026-12-20). The `supertimeout.js` header comment, its `VERSION` constant, and the first line of `supertimeout.d.ts` said `2.0.0-dev` until release; all three were changed to `2.0.0` on 2026-12-22, and the changelog entry got its date.
 
 - [ ] **CDN / install story**
   - Replace the README's moving `@main` CDN URL with a version-pinned URL for each stable release (jsDelivr npm or a Git tag).
@@ -136,6 +136,7 @@ A script tag on GitHub Pages is not a product.
   - Demos now load the local `./supertimeout.js` (updated `supertimeout_example.html` and `superinterval_example.html`); switch to `dist/` if/when a build step is added.
   - Progress (2026-12-20): the README no longer offers a CDN link, warns against `@main`, says a version-pinned link comes with the 2.0.0 release, and has an “Upgrading from 1.0” section. Still to do at release: tag `v2.0.0`, add the `@v2.0.0` CDN link, and drop the in-development version note.
   - Decided (2026-12-22, “Releases: the core as 2.0.0, the add-on with the npm package as 2.1.0”): 2.0.0 is the core alone, released as a Git tag with a version-pinned jsDelivr link and no npm package. Before tagging, the core's check page runs on the owner's Windows 7 PC and old Android phone. Each release step stays the owner's call.
+  - Release edits made (2026-12-22): both README files give the `@v2.0.0` jsDelivr link, and the in-development notes are gone. **Left:** the owner commits, tags `v2.0.0`, and pushes; then check that the link loads, tick this item, and close the `@main` finding in `BUG_HUNT_FINDINGS.md`.
 
 - [ ] **Do not leak internals on `globalThis` in the module build**
   - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers`, and `getActiveSuperTimerCount` to `globalThis`.

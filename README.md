@@ -14,7 +14,11 @@ resumeAllSuperTimers();  // both go on with the time they had left
 **[Try the timeout demo](https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/supertimeout_example.html)** · **[Try the interval demo](https://topraksoyearthmantsuchimoto.github.io/SuperTimeout-JS/superinterval_example.html)**
 
 ## Get started
-Download `supertimeout.js`, put it next to your page, and add:
+Add this to your page:
+```html
+<script src="https://cdn.jsdelivr.net/gh/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS@v2.0.0/supertimeout.js"></script>
+```
+Or download `supertimeout.js`, put it next to your page, and add:
 ```html
 <script src="supertimeout.js"></script>
 ```

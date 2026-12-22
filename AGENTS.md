@@ -60,7 +60,7 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 
 ## Public API
 
-Current names (unreleased 2.0.0, see `CHANGELOG.md`):
+Current names (2.0.0, see `CHANGELOG.md`):
 
 - Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `addSuperPausable`, `removeSuperPausable`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.

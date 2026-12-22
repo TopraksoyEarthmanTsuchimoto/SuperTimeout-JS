@@ -4,7 +4,7 @@ All notable changes to `SuperTimeout-JS` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] (targeting 2.0.0)
+## [2.0.0] - 2026-12-22
 
 ### Breaking Changes
 - **Hidden timer registry:** Removed the public `listOfAllTickingSuperTimers` global array. Active timers are now tracked in a private `Set`; use `getActiveSuperTimerCount()` for read-only inspection.
