@@ -226,8 +226,9 @@ Without this section, the bug fixes will regress.
   - Done (2026-12-21): one README with a quick start, the guide, an API reference in tables (from `supertimeout.d.ts`, with return values and what throws an error), timing, browser and Node support, versioning, and the license (decision logged in `DESIGN_AND_DECISIONS.md`, “README as a product page”). “What it pauses, and what it doesn't” stays at the top. The chain example stays, with why it follows pause-all, next to new examples for repeating with `this.restart()` and for chains in a group. Every new example was run against `supertimeout.js` with Node's fake timers, and the `this.restart()` gap was also measured with real timers. Every statement the decision log requires of the README was checked to be present, and every internal link resolves. The install section stays provisional until the 2.0.0 release (pinned CDN link) and packaging (`import` / `require`).
   - Split (2026-12-22): the detailed README is now `README_IF_YOU_NEED_ALL_THE_DETAILS.md`, behind a short `README.md` for beginners (decision logged in `DESIGN_AND_DECISIONS.md`, “A short README for beginners in front of the detailed one”).
 
-- [ ] **Demos**
-  - Exercise the edge cases above, not only happy-path buttons.
+- [x] **Demos**
+  - Decided (2026-12-22): `supertimeout_example.html` and `superinterval_example.html` stay as legacy pages at their addresses, because other sites link to them (see `DESIGN_AND_DECISIONS.md`, “The two demo pages stay as legacy pages”). No edge cases are added to them.
+  - Done (2026-12-22): a health check of both pages, and fixes for three small flaws: no declared text encoding, tiny text on phones, and a heading that stayed at “Restarting timer #3 ...” on the timeout page. They need no changes for 2.1.0.
   - Remove or gate Google Analytics if this is a library repo, not a marketing site. *(Nothing left to do: on 2026-12-22, no file in the repository contained any analytics.)*
   - Done (2026-12-22): `older_version.html`, a prototype, moved from the root to `archive/`, so that it is not confused with the current API.
 

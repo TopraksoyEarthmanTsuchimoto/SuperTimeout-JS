@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html>
   <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SuperTimeout | LIVE EXAMPLE</title>
     <meta name="description" content="Test the pausable version of setTimeout()">
     <meta name="author" content="Manheart Earthman">
@@ -118,6 +120,7 @@ function myRestartFunction() {
   requestAnimationFrame(()=>{requestAnimationFrame(goGoGo);});
   function goGoGo() {
     markedTimeout.restart();
+    display0.innerHTML = markedTimeout.isPaused ? "Timer #3 has restarted and waits for RESUME" : "Timer #3 has restarted";
     bar3.style.opacity = "1";
     // During a global pause the restarted timer starts paused, so its bar must wait too.
     bar3.classList.add("playAnimation"); bar3.style.animationPlayState = markedTimeout.isPaused ? "paused" : "running";

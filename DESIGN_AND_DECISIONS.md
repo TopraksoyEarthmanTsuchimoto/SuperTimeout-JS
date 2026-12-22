@@ -870,6 +870,15 @@ Record each accepted choice here so later work does not re-litigate it.
   - The released 2.0.0 file does not change. The notice first appears in 2.1.0.
   - Whether section 3 allows the copies that npm and CDNs make is still open, for packaging.
 
+### 2026-12-22 — The two demo pages stay as legacy pages
+
+- **Choice:** `supertimeout_example.html` and `superinterval_example.html` keep their addresses, content, and behavior. Only small repairs are made to them.
+- **Alternatives considered:**
+  - Extending them with edge cases, timer groups, and the add-on, as `TODO.md` had planned.
+- **Compatibility impact:** None.
+- **Why:** Various sites across the web link to them, and those links must not break.
+- **Consequence:** They must keep working with each new version of `supertimeout.js`, which they load from the same folder.
+
 ---
 
 ## Template for later entries
