@@ -1,5 +1,12 @@
-# SuperTimeout-JS
-**Timers with a pause button.**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/logo-1024-transparent-for-dark.png">
+    <img src="logo/logo-1024-transparent-for-light.png" alt="SuperTimeout-JS logo: a tilted stopwatch with a pause sign" width="200" height="200">
+  </picture>
+</p>
+
+<h1 align="center">SuperTimeout-JS</h1>
+<p align="center"><strong>Timers with a pause button.</strong></p>
 
 `setTimeout` and `setInterval` can't be paused. Super timers can:
 

@@ -969,6 +969,24 @@ Record each accepted choice here so later work does not re-litigate it.
   - Links from other sites to the old addresses on `main` stop working. Links to the `v2.0.0` tag are not affected.
   - Older entries and records name documents without the folder. Those texts were not changed.
 
+### 2026-12-23 — The logo: a paused stopwatch, with separate drawings for small sizes
+
+- **Choice:**
+  1. The logo is the owner's design: a stopwatch ring with a button and a pause sign, and an orange arc. It was redrawn from a JPG and then given more character (point 2). PNG is the final format, and SVG is the source. The files are in `logo/` and `logo/source/`.
+  2. The stopwatch is tilted 14° clockwise while the pause sign stays upright, and the orange arc breaks into three shrinking pieces at its end, like motion that was frozen.
+  3. On the 1024 px canvas, the ring, the button, and the pause bars are 72 px thick, and every corner has a 10 px radius. The gaps that separate parts (the two ends of the orange arc, and the space under the button) are 40 px. Two gaps differ on purpose: 30 px between the orange pieces, because they belong to one arc, and 72 px between the pause bars, as wide as a bar, because it belongs to the pause symbol.
+  4. The large drawing is shrunk only down to 128 px. Each smaller size has its own drawing, with whole-pixel line widths and gaps (line / gap): 64 px 5 / 4, 48 px 4 / 4, 32 px 3 / 2, 24 px 2 / 2, 16 px 2 / 2. At 64 px the arc has two loose pieces, 3 px apart. From 48 to 24 px the arc is whole and only the tilt stays. The 16 px drawing has no button, tilt, or loose pieces.
+  5. The orange is always `#FF612A` (sRGB). The other parts are white on dark backgrounds and black on light ones.
+- **Alternatives considered:**
+  - The straight stopwatch with a whole arc and 56 px lines: clear, but closer to a standard icon.
+  - Only the tilt, or the tilt and the broken arc with 56 px lines: weaker than with thicker lines.
+  - Slanted pause bars: they read as `//`. A gradient: it gives up the single orange.
+  - The orange measured in the JPG, `#FF6836`: its contrast on white is 2.9:1, below the 3:1 that accessibility guidelines ask for in meaningful graphics. `#FF612A` has the same hue, with 3.0:1 on white and 7.0:1 on black.
+  - One drawing for all sizes: at 16 px its lines are about 1 px thick and blur, and the loose pieces run together.
+- **Compatibility impact:** None.
+- **Why:** The moving stopwatch and the still pause sign show what the library does. The logo stays readable from a browser tab icon to a large image, and one orange is clear on both black and white.
+- **Consequence:** A new small size needs its own drawing. The logo is shown at the top of `README.md`, centered and 200 px wide, with the transparent versions: black lines in the light theme and white lines in the dark one. It is not used in the detailed README or on the demo pages.
+
 ---
 
 ## Template for later entries

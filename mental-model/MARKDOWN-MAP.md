@@ -146,3 +146,7 @@ These are the exact titles in [DESIGN_AND_DECISIONS.md](DESIGN_AND_DECISIONS.md)
 - A short README for beginners in front of the detailed one (2026-12-22)
 - The two demo pages stay as legacy pages (2026-12-22)
 - Documents for agent work live in `mental-model/` (2026-12-23)
+
+### Logo
+
+- The logo: a paused stopwatch, with separate drawings for small sizes (2026-12-23)

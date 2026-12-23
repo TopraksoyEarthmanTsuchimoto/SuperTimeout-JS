@@ -177,4 +177,5 @@ Markdown documents are listed in `mental-model/MARKDOWN-MAP.md`; code, tests, an
 - [.github/workflows/test.yml](.github/workflows/test.yml) — runs the tests on GitHub (Node 22, 24, 26) for every push and pull request.
 - [supertimeout_example.html](supertimeout_example.html) — timeout demo; a legacy page that other sites link to, so do not move, rename, or redesign it.
 - [superinterval_example.html](superinterval_example.html) — interval demo; a legacy page, like the timeout demo.
+- [logo/](logo) — the logo as PNG files, with their SVG sources in [logo/source/](logo/source). For a small size, use the file drawn for it; do not shrink a larger one below 128 px. The design rules are in `mental-model/DESIGN_AND_DECISIONS.md`, “The logo: a paused stopwatch, with separate drawings for small sizes”.
 - [archive/older_version.html](archive/older_version.html) — historical prototype; not the current API.
