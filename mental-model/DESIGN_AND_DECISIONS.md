@@ -958,6 +958,17 @@ Record each accepted choice here so later work does not re-litigate it.
   - `test/package.test.js` also runs the existing tests on the code of the ESM files, except five that are about script loading.
   - Two copies of the add-on on one page keep separate records of what they paused. When the second is another ESM copy, or a script that loads later, nothing warns.
 
+### 2026-12-23 — Documents for agent work live in `mental-model/`
+
+- **Choice:** The decision log, backlog, document map, plans, and records move from the root to `mental-model/`, with their names unchanged. `AGENTS.md`, the two READMEs, and `CHANGELOG.md` stay in the root.
+- **Alternatives considered:**
+  - Moving `CHANGELOG.md` too: it is written for users, and the detailed README links to it.
+- **Compatibility impact:** None. No code, test, or demo page refers to these documents.
+- **Why:** It tidies the root, so that users see the library and its own documents first.
+- **Consequence:**
+  - Links from other sites to the old addresses on `main` stop working. Links to the `v2.0.0` tag are not affected.
+  - Older entries and records name documents without the folder. Those texts were not changed.
+
 ---
 
 ## Template for later entries
