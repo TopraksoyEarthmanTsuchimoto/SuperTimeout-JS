@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - TypeScript types for the add-on in `supertimeout-extras.d.ts` (TypeScript 4.9 or newer), for pages and for Web Worker projects.
 - A copyright and license notice at the top of `supertimeout.js`, `supertimeout-extras.js`, and their type files, in a `/*!` comment, which many build tools keep. It does not replace including `LICENSE` with your copy.
 - Separate copies of the library with the same major version, from 2.1.0 on, share the global pause: `pauseAllSuperTimers()` and `resumeAllSuperTimers()` reach the timers of all of them, and `getActiveSuperTimerCount()` counts them all. A group refuses a timer from another copy. This is for copies that are bundled or imported; a second script-tag copy still steps aside for the first.
+- ESM files, for `import`: `supertimeout.mjs` and `supertimeout-extras.mjs`, with their TypeScript types in `supertimeout.d.mts` and `supertimeout-extras.d.mts`. They export the same names as the script-tag files define and add no visible globals. They are generated from the script-tag files, which work as before.
 - An internal hook on the library's hidden load marker, for the `supertimeout-extras.js` add-on. It lets the add-on build a timer without a delay (its frame loop) that follows every pause and group like the other timers. It is not a public API and can change in any release. Existing timers behave as in 2.0.0.
 
 ## [2.0.0] - 2026-12-22

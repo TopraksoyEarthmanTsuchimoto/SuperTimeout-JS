@@ -18,6 +18,7 @@
     }
   }
 
+  // build-esm: start load guard
   // If another copy already loaded, keep it so every timer stays in one registry.
   const kLoaded = Symbol.for("SuperTimeout-JS");
   const loaded = global[kLoaded];
@@ -27,6 +28,7 @@
     }
     return;
   }
+  // build-esm: end load guard
 
   const MAX_DELAY_MS = 2147483647; // 32-bit signed int limit used by native setTimeout/setInterval
   // The most lateness an interval tick makes up for; capped at delay / 2 per timer.
@@ -900,6 +902,7 @@
     return count;
   }
 
+  // build-esm: start globals
   global.SuperTimeout = SuperTimeout;
   global.SuperInterval = SuperInterval;
   global.pauseAllSuperTimers = pauseAllSuperTimers;
@@ -912,4 +915,5 @@
   global.addSuperPausable = addSuperPausable;
   global.removeSuperPausable = removeSuperPausable;
   Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION, internals }) });
+  // build-esm: end globals
 })(globalThis);

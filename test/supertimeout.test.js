@@ -6,7 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const sourcePath = path.join(__dirname, "..", "supertimeout.js");
+// package.test.js runs this file a second time on the code of supertimeout.mjs.
+const sourcePath = process.env.SUPERTIMEOUT_CORE || path.join(__dirname, "..", "supertimeout.js");
 const sourceCode = fs.readFileSync(sourcePath, "utf8");
 
 // Node's mock timers do not fake `performance`, so the fake one reads the mocked clock.

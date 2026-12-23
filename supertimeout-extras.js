@@ -11,6 +11,7 @@
 
   const VERSION = "2.1.0-dev";
 
+  // build-esm: start load guard
   // If another copy already loaded, keep it so every paused item stays in one set of records.
   const kLoaded = Symbol.for("SuperTimeout-JS extras");
   const loaded = global[kLoaded];
@@ -20,6 +21,7 @@
     }
     return;
   }
+  // build-esm: end load guard
 
   // True when key is within two edits of name, ignoring case, for "did you mean" hints.
   function isNearMiss(key, name) {
@@ -398,7 +400,9 @@
 
   function getCore() {
     if (core === null) {
+      // build-esm: start core hook
       const marker = global[Symbol.for("SuperTimeout-JS")];
+      // build-esm: end core hook
       if (marker === undefined) {
         throw new Error("FrameLoop needs supertimeout.js, which is not loaded");
       }
@@ -491,6 +495,7 @@
     }
   }
 
+  // build-esm: start globals
   global.SuperTimeoutExtras = Object.freeze({
     AllMediaAndAnimationsPausable,
     MediaPausable,
@@ -498,4 +503,5 @@
     FrameLoop,
   });
   Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION }) });
+  // build-esm: end globals
 })(globalThis);

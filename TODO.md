@@ -160,11 +160,14 @@ A script tag on GitHub Pages is not a product.
   - Support ESM and a browser IIFE (script-tag) build so existing HTML demos still work.
   - Optional: CJS if you care about older Node bundlers.
   - Order (decided 2026-12-21 and 2026-12-22, see `DESIGN_AND_DECISIONS.md`): packaging comes after the add-on. The first npm version is 2.1.0 and carries the core and the add-on, with the add-on as a second entry point, `supertimeout-js/extras`. Decided on 2026-12-22: the name, `supertimeout-js`, the formats, script tag and ESM without CommonJS, and how several copies share the global pause. The rest of packaging is still open.
+  - Built (2026-12-23, see `DESIGN_AND_DECISIONS.md`, “The ESM files are generated from the script-tag files”): `build-esm.mjs`, the generated `.mjs` and `.d.mts` files, `package.json` with `"private": true`, and `test/package.test.js`. All 171 tests pass on Node 22.24, 24.24, and 26.15. Headless Chrome 159, Edge 159, and Firefox 162 ran two imported copies, a script-tag copy, and `FrameLoop` together, and paused and resumed them all at once; a module worker ran a timer.
+  - Left: the `files` list with a check of what the package contains, the author field, whether section 3 of `LICENSE` allows the copies that npm and CDNs make, a test with a bundler, the README's part about `import`, and the owner's npm account and first publish.
 
 - [x] **TypeScript types**
   - Either convert the source to TypeScript or add JSDoc + a committed `.d.ts`. Commercial consumers will not guess the API.
   - Done (2026-12-21): a hand-written `supertimeout.d.ts` for the script-tag globals, for TypeScript 4.9 and newer (decision logged in `DESIGN_AND_DECISIONS.md`, “TypeScript types”). `types/check.ts` holds code that must compile and 41 mistakes that must not, including values whose type only might be a timer or a group. It passes on TypeScript 4.9.5 and 7.1.2, with and without the DOM library, and with `exactOptionalPropertyTypes`. Checked once by hand outside the repository: that `{ ignoreGlobalPause: undefined }` and `{ unlink: undefined }` are accepted without `exactOptionalPropertyTypes` and rejected with it, and that a JavaScript file with `// @ts-check` and a `/// <reference>` comment gets the types. Not checked: VS Code itself.
-  - Left for packaging: an `export` form of the types for `import` users, and a CI step that runs the type check.
+  - Left for packaging: ~~an `export` form of the types for `import` users~~ (done, below), and a CI step that runs the type check.
+  - The types for `import` (2026-12-23) are generated from the `.d.ts` files. The code of `types/check.ts` and `types/check-extras.ts`, changed by hand outside the repository to import the package, passes on TypeScript 4.9 and the current release, also with the older `moduleResolution: node` on 4.9. The repository has no saved version of this check yet; it belongs with the CI step.
 
 - [x] **Semantic versioning and `CHANGELOG.md`**
   - Current code is “version 1.0” in a comment. Start real semver. Breaking API changes (registry hidden, `unpause` renamed, getter for remaining time) belong in a documented major.
@@ -178,7 +181,7 @@ A script tag on GitHub Pages is not a product.
   - Decided (2026-12-22, “Releases: the core as 2.0.0, the add-on with the npm package as 2.1.0”): 2.0.0 is the core alone, released as a Git tag with a version-pinned jsDelivr link and no npm package. Before tagging, the core's check page runs on the owner's Windows 7 PC and old Android phone. Each release step stays the owner's call.
   - Release edits made (2026-12-22): both README files give the `@v2.0.0` jsDelivr link, and the in-development notes are gone. **Released (2026-12-22):** the tag `v2.0.0` points to commit `2740967`, whose tests passed on Node 22, 24, and 26. The jsDelivr link in both README files delivers exactly the tagged `supertimeout.js` (sha256 `a01063a9…`), which differs from the device-tested file only in its two version strings. Each later release needs its own tag, link, and changelog entry.
 
-- [ ] **Do not leak internals on `globalThis` in the module build**
+- [x] **Do not leak internals on `globalThis` in the module build**
   - Script-tag build may attach `SuperTimeout`, `SuperInterval`, `SuperTimerGroup`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers`, `getActiveSuperTimerCount`, `subscribeToPauseAllSuperTimers`, `unsubscribeFromPauseAllSuperTimers`, and their aliases `addSuperPausable` and `removeSuperPausable` to `globalThis`. The add-on's file attaches only `SuperTimeoutExtras`.
   - ESM build must export them and must not write to `globalThis` at all. *(Amended on 2026-12-22: except the hidden shared-pause property.)*
   - Decide here how two loaded copies share (or refuse to share) one registry; see the High finding in `BUG_HUNT_FINDINGS.md`.
@@ -186,6 +189,7 @@ A script tag on GitHub Pages is not a product.
   - Open (found 2026-12-22): `FrameLoop` finds the core through the hidden marker on `globalThis`. If the ESM build writes nothing there, an ESM core and `supertimeout-js/extras` cannot connect. Settle it together with the question above.
   - Decided and built in the core (2026-12-22): copies share the global pause, not the library (see `DESIGN_AND_DECISIONS.md`, “Copies share the global pause, not the library”). Nine new tests. Random comparisons, 40 steps per run: 6,000 runs of the new core against the previous one, and 12,000 runs of three connected copies against a single copy, showed no difference. Without a small random wait between steps, one of about 4,000 other runs differed, because two timers of different copies were due at the same moment and ran in another order.
   - Left for the ESM build: the exports, the warning when a 2.0.0 script loaded first, the add-on's `import` of the core, and a test that a bundler keeps the shared property.
+  - Done (2026-12-23): all of these except the bundler test, which is now listed under “Ship as a real package”.
 
 ---
 
@@ -267,7 +271,7 @@ Without this section, the bug fixes will regress.
 1. State enum + clamp remaining time + `finally` cleanup (fixes 1–6 in section 1). *(done)*
 2. Tests for those paths so they cannot regress. *(done)*
 3. Hide the registry; consistent `pause` / `resume` naming; remaining-time getter. *(done)*
-4. Package, license, types, changelog, local demos. *(license, changelog, local demos, types done; package open, after the add-on)*
+4. Package, license, types, changelog, local demos. *(license, changelog, local demos, types done; ESM files and `package.json` built on 2026-12-23, first npm publish open)*
 5. README + CI. *(done)*
 6. Groups/namespaces, clock source, freeze helper — only if the product still needs them. *(clock source done; groups and pausables built on 2026-12-21; freeze helper, now the `supertimeout-extras.js` add-on, designed and built on 2026-12-21 and 2026-12-22, frame loop included; it is released as 2.1.0, together with the first npm package)*
 

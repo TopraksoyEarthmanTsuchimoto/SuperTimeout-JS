@@ -1,0 +1,37 @@
+{
+  "name": "supertimeout-js",
+  "version": "2.1.0-dev",
+  "private": true,
+  "description": "Timeouts and intervals that you can pause and resume, one by one, in groups, or all at once.",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TopraksoyEarthmanTsuchimoto/SuperTimeout-JS.git"
+  },
+  "main": "./supertimeout.mjs",
+  "types": "./supertimeout.d.mts",
+  "exports": {
+    ".": {
+      "types": "./supertimeout.d.mts",
+      "default": "./supertimeout.mjs"
+    },
+    "./extras": {
+      "types": "./supertimeout-extras.d.mts",
+      "default": "./supertimeout-extras.mjs"
+    },
+    "./supertimeout.js": "./supertimeout.js",
+    "./supertimeout-extras.js": "./supertimeout-extras.js",
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "extras": ["./supertimeout-extras.d.mts"]
+    }
+  },
+  "jsdelivr": "./supertimeout.js",
+  "unpkg": "./supertimeout.js",
+  "scripts": {
+    "build": "node build-esm.mjs",
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

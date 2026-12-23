@@ -23,8 +23,8 @@ Goal: raise this library to **commercial quality** (correct timers, versionable 
 - **New files need a separate yes** in chat, except:
   - `TRIMMED.md` — approved archive for text removed from shipped source. Create it on the first trim if it is missing.
   - This `AGENTS.md` — already requested.
-- `LICENSE`, `CHANGELOG.md`, `supertimeout.d.ts`, `test/supertimeout.test.js`, `types/check.ts`, and `.github/workflows/test.yml` already exist; edit them as needed when approved work touches them.
-- Do not add `package.json`, `dist/`, more CI workflows, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
+- `LICENSE`, `CHANGELOG.md`, `supertimeout.d.ts`, `test/supertimeout.test.js`, `types/check.ts`, `package.json`, and `.github/workflows/test.yml` already exist; edit them as needed when approved work touches them.
+- Do not add `dist/`, more CI workflows, or other scaffolding until TopraksoyEarthmanTsuchimoto explicitly allows those files.
 
 ---
 
@@ -99,8 +99,9 @@ When TopraksoyEarthmanTsuchimoto has approved work on the shipped file:
 - **Never treat trimmed text as disposable.** Move removed comments, earlier statements, and narrative into **`TRIMMED.md`** (dated sections, enough context to restore). If a trim would lose information and you cannot archive it, stop.
 - Do not use `window`, `document`, or other DOM APIs in the library. It must run in **browsers and Node** even before an official package.
 - Do **not** change how globals are exposed until packaging is approved. The one approved exception is the load guard: a second copy keeps the first copy's globals (see `DESIGN_AND_DECISIONS.md`, “When the script loads twice, the first copy wins”). Keep it, and keep the `VERSION` constant in step with the header comment.
-- Keep `supertimeout.d.ts` in step with the API, and its version line with `VERSION`. Every API change updates it and `types/check.ts`, and the check must pass on TypeScript 4.9 and the current release (commands at the top of the check file). TypeScript runs only through `npx`; do not add it to the repository (`package.json`, `node_modules`, `tsconfig.json`) without a go-ahead.
-- The same goes for the add-on: keep `supertimeout-extras.d.ts` and `types/check-extras.ts` in step with `supertimeout-extras.js`, and its `VERSION`, header comment, and types' version line with the core's.
+- Keep `supertimeout.d.ts` in step with the API, and its version line with `VERSION`. Every API change updates it and `types/check.ts`, and the check must pass on TypeScript 4.9 and the current release (commands at the top of the check file). TypeScript runs only through `npx`; do not add it to the repository (as a dependency in `package.json`, `node_modules`, `tsconfig.json`) without a go-ahead.
+- Never edit `supertimeout.mjs`, `supertimeout-extras.mjs`, or their `.d.mts` files. They are generated: after every change to a source or `.d.ts` file, run `node build-esm.mjs` (a test fails if they are out of date). Keep the `// build-esm:` marker comments in the sources; they show the script which sections differ in the ESM files.
+- The same goes for the add-on: keep `supertimeout-extras.d.ts` and `types/check-extras.ts` in step with `supertimeout-extras.js`, and its `VERSION`, header comment, and types' version line with the core's. `package.json` has the same version.
 
 Private `#` fields (Chrome 74+ / Firefox 90+) and `#` methods (Chrome 84+ / Firefox 90+) are within the floor. The shipped source already uses `#` fields plus module-private symbols (confirmed in the 2.0 decision). Adopting other newer syntax still needs a compatibility check first.
 
@@ -113,7 +114,7 @@ TopraksoyEarthmanTsuchimoto is a frontend developer. On Node, npm, ESM vs CJS, C
 - **Advise and wait.** Explain what it is, gains, losses, recommendation. Do not implement until a go-ahead.
 - This library does **not** need a server. Node support means the same timer logic plus, later, `import`/`require` and tests with fake timers.
 
-**Packaging plan (do not start until a separate go-ahead):**
+**Packaging plan (the ESM files and `package.json` were built on 2026-12-23; each further step needs its own go-ahead).** `package.json` keeps `"private": true` until the owner decides to publish.
 
 | Build | Role |
 |---|---|
@@ -177,6 +178,10 @@ Use this index so project guidance, decisions, plans, review notes, and supporti
 - [supertimeout-extras.js](supertimeout-extras.js) — optional browser add-on, in development for 2.1.0. Its `VERSION` stays the same as the core's.
 - [supertimeout.d.ts](supertimeout.d.ts) — TypeScript types for the script-tag globals.
 - [supertimeout-extras.d.ts](supertimeout-extras.d.ts) — TypeScript types for the add-on.
+- [build-esm.mjs](build-esm.mjs) — writes the four ESM files below from the script-tag files and their types.
+- [supertimeout.mjs](supertimeout.mjs), [supertimeout-extras.mjs](supertimeout-extras.mjs), [supertimeout.d.mts](supertimeout.d.mts), [supertimeout-extras.d.mts](supertimeout-extras.d.mts) — generated ESM files and types; do not edit.
+- [package.json](package.json) — npm package description; private, nothing is published yet.
+- [test/package.test.js](test/package.test.js) — checks the generated files, the generator, `package.json`, and how the ESM files load, and runs the other tests on the ESM code.
 - [test/supertimeout.test.js](test/supertimeout.test.js) — automated timer tests.
 - [test/supertimeout-extras.test.js](test/supertimeout-extras.test.js) — automated add-on tests, with stand-ins for browser objects.
 - [types/check.ts](types/check.ts) — compile-time checks for `supertimeout.d.ts`; run with the TypeScript compiler (commands at its top). It is outside `test/` so that `node --test` does not run it.

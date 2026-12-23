@@ -9,8 +9,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const coreSource = fs.readFileSync(path.join(__dirname, "..", "supertimeout.js"), "utf8");
-const extrasSource = fs.readFileSync(path.join(__dirname, "..", "supertimeout-extras.js"), "utf8");
+// package.test.js runs this file a second time on the code of the .mjs files.
+const coreSource = fs.readFileSync(process.env.SUPERTIMEOUT_CORE || path.join(__dirname, "..", "supertimeout.js"), "utf8");
+const extrasSource = fs.readFileSync(process.env.SUPERTIMEOUT_EXTRAS || path.join(__dirname, "..", "supertimeout-extras.js"), "utf8");
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const refusal = (name) => Object.assign(new Error(name), { name });

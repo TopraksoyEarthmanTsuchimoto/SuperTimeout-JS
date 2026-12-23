@@ -938,6 +938,26 @@ Record each accepted choice here so later work does not re-litigate it.
   - Test tools that reload modules keep the shared pause, so tests should call `resumeAllSuperTimers()` when they finish.
   - The core changed after the device check. By the owner's choice, only the Android phone (Chrome 106) runs the check page again before 2.1.0, not the Windows 7 PC (Chrome 109, Firefox 115).
 
+### 2026-12-23 — The ESM files are generated from the script-tag files
+
+- **Choice:**
+  1. `supertimeout.js`, `supertimeout-extras.js`, and their `.d.ts` files stay the only files edited by hand. `build-esm.mjs`, a Node script without dependencies, writes `supertimeout.mjs`, `supertimeout-extras.mjs`, and their `.d.mts` types from them. The generated files are committed.
+  2. The script swaps only the sections between `// build-esm: start …` and `// build-esm: end …` comments, plus the wrapper's first line and the end of the file. All other code is copied as it is. It stops with an error, and writes nothing, when a marker is missing, repeated, or out of order, or when a section holds a line it does not know.
+  3. The add-on reaches the core's internal hook through a hidden property on the imported `SuperTimeout` class, under `Symbol.for("SuperTimeout-JS internals")`. Only the ESM file has it. It is not a public API.
+  4. An ESM copy never steps aside. It warns if a 2.0.0 script loaded first, and the ESM add-on warns if the script add-on loaded first.
+  5. `package.json` has `"private": true` until the first publish, so that npm refuses to publish it.
+- **Alternatives considered:**
+  - A second source file kept by hand: about 900 lines of timer code twice, so a fix can be missed in one of them.
+  - A bundler or a tool that parses and rewrites the code: adds dependencies, and changes more of the file than needed.
+  - An underscore-named export, or a separate core file, for the hook: a visible extra export, or one more shipped file.
+  - Hand-written ESM types, as Codex advised: about 320 lines twice. Generated ones pass the same checks.
+- **Compatibility impact:** None. The script-tag files changed only by the marker comments. Only running the script needs Node.
+- **Why:** One source keeps the two formats from drifting apart, and the owner does not have to maintain build tools. Discussed with Codex, which agreed on points 2 and 3, on generating the code, and on the warning about a 2.0.0 script, but not on generating the types.
+- **Consequence:**
+  - After every change to a source or `.d.ts` file, run `node build-esm.mjs`. A test fails if a generated file is out of date.
+  - `test/package.test.js` also runs the existing tests on the code of the ESM files, except five that are about script loading.
+  - Two copies of the add-on on one page keep separate records of what they paused. When the second is another ESM copy, or a script that loads later, nothing warns.
+
 ---
 
 ## Template for later entries
