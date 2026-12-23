@@ -51,7 +51,8 @@ enemies.resume();
 ```
 
 ## Good to know
-* `supertimeout.js` pauses only super timers. Music, videos, CSS animations and normal `setTimeout`s keep going.
+* `supertimeout.js` pauses only super timers. Normal `setTimeout`s, music, videos and CSS animations keep going.
+* Want to pause music, videos and CSS animations too? An optional add-on, `supertimeout-extras.js`, is coming in version 2.1.0. [See what it will do](README_IF_YOU_NEED_ALL_THE_DETAILS.md#the-browser-add-on).
 * It's made to run in browsers as old as Chrome 96 and Firefox 115, and it has TypeScript types.
 * It's free for individuals, schools, non-profits and organizations with fewer than 10 people. It's source-available, not open source; see [LICENSE](LICENSE).
 
