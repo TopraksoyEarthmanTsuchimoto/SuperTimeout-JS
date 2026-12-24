@@ -987,6 +987,18 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Why:** The moving stopwatch and the still pause sign show what the library does. The logo stays readable from a browser tab icon to a large image, and one orange is clear on both black and white.
 - **Consequence:** A new small size needs its own drawing. The logo is shown at the top of `README.md`, centered and 200 px wide, with the transparent versions: black lines in the light theme and white lines in the dark one. It is not used in the detailed README or on the demo pages.
 
+### 2026-12-24 — Add-on: animations of removed elements are still resumed
+
+- **Choice:** When an element is taken out of the page during a pause, `AllMediaAndAnimationsPausable` still resumes its `element.animate()` animations. The rule that skips removed items covers only scanned media elements and `<svg>` elements. The code already worked this way; the detailed README wrongly said that no removed element is resumed, and was corrected.
+- **Alternatives considered:**
+  - Skipping animations whose `effect.target` is not in the page: `animation.finished` would never settle and `onfinish` would never run, so code waiting for them would hang. An element put back after the resume would also stay frozen.
+- **Compatibility impact:** None. The add-on's code did not change.
+- **Why:** Without a pause, such an animation keeps running and finishes even after its element is removed. Media differs, because the browser itself pauses a removed media element.
+- **Consequence:**
+  - An endless `element.animate()` animation on a removed element runs on, as it would without the add-on.
+  - CSS animations and transitions need no rule: the browser cancels them when their element is removed, and the add-on lets go of them. Both behaviors were checked in Chrome 156 only.
+  - A test in `test/supertimeout-extras.test.js` guards the choice.
+
 ---
 
 ## Template for later entries

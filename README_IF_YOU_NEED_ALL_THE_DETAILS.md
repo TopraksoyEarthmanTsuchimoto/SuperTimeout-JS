@@ -301,7 +301,8 @@ The add-on resumes only what it paused itself, and only if nothing else changed 
 * Something that was already stopped when the pause began stays stopped.
 * If your code or the user plays, reloads, or replaces a sound during the pause, or finishes or cancels an animation, the add-on lets go of it and leaves it as it is.
 * What starts during a pause is left alone and keeps playing. Timers are different: they start paused. To pause a new sound at once, call its `play()` first, and then add a `MediaPausable` for it to a paused group.
-* An element taken out of the page during the pause is not resumed by `AllMediaAndAnimationsPausable`. A `MediaPausable` still resumes its element.
+* Audio, video, or an `<svg>` taken out of the page during the pause is not resumed by `AllMediaAndAnimationsPausable`. A `MediaPausable` still resumes its element.
+* If an element is taken out of the page during the pause, its `element.animate()` animations are still resumed, so code that waits for them to finish can continue. The browser itself cancels the element's CSS animations and transitions.
 * It cannot notice every change. If your code moves an animation to another time or changes its speed during a pause, or calls `setCurrentTime()` on an `<svg>`, the add-on still resumes it.
 
 It does not find audio made with `new Audio()` that is not in the page, an `AudioContext`, or anything inside an `<iframe>` or a shadow root. Hand those audio elements and contexts to the other two classes. It cannot pause animated images such as GIFs, because browsers offer no way to. It leaves speech (`speechSynthesis`) alone, because on Android pausing speech ends it.

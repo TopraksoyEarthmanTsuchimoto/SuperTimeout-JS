@@ -109,6 +109,7 @@ These are the exact titles in [DESIGN_AND_DECISIONS.md](DESIGN_AND_DECISIONS.md)
 - Add-on names: `supertimeout-extras.js`, one `SuperTimeoutExtras` global (2026-12-22)
 - Add-on testing: fakes in Node, current browsers, and the owner's Windows 7 PC and old Android phone (2026-12-22)
 - Add-on: seven rules settled by measuring real browsers (2026-12-22)
+- Add-on: animations of removed elements are still resumed (2026-12-24)
 - Howler gets its own add-on in 2.2.0; until then, a README recipe (2026-12-22)
 
 ### Browser add-on: `FrameLoop`

@@ -480,6 +480,19 @@ test("an element taken out of the page is skipped by the scan, but not by an ada
   assert.equal(handed.paused, false);
 });
 
+// Code may be waiting for the animation to finish. The browser cancels CSS animations by itself.
+test("an element.animate() animation is resumed even if its element was taken out of the page", () => {
+  const target = { isConnected: true };
+  const animation = Object.assign(new FakeAnimation(), { effect: { target, pseudoElement: null } });
+  const { AllMediaAndAnimationsPausable } = loadPage({ animations: [animation] });
+  const pausable = new AllMediaAndAnimationsPausable();
+  pausable.pause();
+  target.isConnected = false;
+  pausable.resume();
+  assert.deepEqual(animation.calls, ["pause", "play"]);
+  assert.equal(animation.playState, "running");
+});
+
 test("an item held by several pausables plays again only when the last one lets go", () => {
   const element = new FakeMedia(true);
   const { ctx, AllMediaAndAnimationsPausable, MediaPausable } = loadPage({ media: [element] });
