@@ -7,8 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased] (targeting 2.1.0)
 
 ### Added
-- `subscribeToPauseAllSuperTimers(item)` and `unsubscribeFromPauseAllSuperTimers(item)`: clearer names for `addSuperPausable()` and `removeSuperPausable()`. The object stays independent; it is only told when everything pauses and resumes. The old names keep working as aliases.
-- `supertimeout-extras.js`, an optional browser add-on with one global, `SuperTimeoutExtras`. It has three pausables, for `subscribeToPauseAllSuperTimers()` or `group.add()`:
+- `subscribeToSuperTimerGlobalPause(item)` and `unsubscribeFromSuperTimerGlobalPause(item)`: clearer names for `addSuperPausable()` and `removeSuperPausable()`. The object stays independent; it is only told when everything pauses and resumes. The old names keep working as aliases.
+- `isSuperTimerGlobalPauseActive()` returns `true` while the global pause is on, that is, from `pauseAllSuperTimers()` until `resumeAllSuperTimers()`.
+- `supertimeout-extras.js`, an optional browser add-on with one global, `SuperTimeoutExtras`. It has three pausables, for `subscribeToSuperTimerGlobalPause()` or `group.add()`:
   - `AllMediaAndAnimationsPausable` finds and pauses the page's playing audio and video, CSS animations and transitions, `element.animate()` animations, and SVG animations.
   - `MediaPausable` pauses one audio or video element, in the page or not.
   - `AudioContextPausable` pauses one `AudioContext`.

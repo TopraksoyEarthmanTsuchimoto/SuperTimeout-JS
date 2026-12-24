@@ -19,8 +19,8 @@ const group = new SuperTimerGroup("game");
 const scan = new AllMediaAndAnimationsPausable();
 const scanPaused: boolean = scan.pause();
 const scanResumed: boolean = scan.resume();
-subscribeToPauseAllSuperTimers(scan);
-unsubscribeFromPauseAllSuperTimers(scan);
+subscribeToSuperTimerGlobalPause(scan);
+unsubscribeFromSuperTimerGlobalPause(scan);
 addSuperPausable(scan);
 group.add(scan);
 new AllMediaAndAnimationsPausable({});
@@ -53,7 +53,7 @@ new AllMediaAndAnimationsPausable({ onResumeRefused: true });
 // One media element
 const music = new Audio("music.mp3");
 const video = document.createElement("video");
-subscribeToPauseAllSuperTimers(new MediaPausable(music));
+subscribeToSuperTimerGlobalPause(new MediaPausable(music));
 group.add(new MediaPausable(video, {
   onResumeRefused({ item, kind }) {
     const exactItem: Equals<typeof item, HTMLVideoElement> = true;
@@ -74,7 +74,7 @@ new MediaPausable(music, { onresumerefused() {} });
 
 // One AudioContext
 const audio = new AudioContext();
-subscribeToPauseAllSuperTimers(new AudioContextPausable(audio));
+subscribeToSuperTimerGlobalPause(new AudioContextPausable(audio));
 new AudioContextPausable(audio, {
   onResumeRefused({ item, kind }) {
     const exactItem: Equals<typeof item, AudioContext> = true;
@@ -139,16 +139,16 @@ class GameLoop extends FrameLoop {
 const game = new GameLoop(() => {});
 group.add(game);
 // @ts-expect-error a loop already follows the global pause
-subscribeToPauseAllSuperTimers(loop);
+subscribeToSuperTimerGlobalPause(loop);
 // @ts-expect-error subclasses are loops too
-subscribeToPauseAllSuperTimers(game);
+subscribeToSuperTimerGlobalPause(game);
 // @ts-expect-error a loop already follows the global pause
-unsubscribeFromPauseAllSuperTimers(loop);
+unsubscribeFromSuperTimerGlobalPause(loop);
 // @ts-expect-error the old name checks the same
 addSuperPausable(loop);
 const loopOrScan = null as unknown as SuperTimeoutExtras.FrameLoop | typeof scan;
 // @ts-expect-error might be a loop
-subscribeToPauseAllSuperTimers(loopOrScan);
+subscribeToSuperTimerGlobalPause(loopOrScan);
 // @ts-expect-error a loop is not a timeout
 const timeout: SuperTimeout = loop;
 
@@ -157,7 +157,7 @@ const timer = null as unknown as SuperTimer;
 const timerDelay: number = timer.delay;
 const timerIsExact: Equals<SuperTimer, SuperTimeout | SuperInterval> = true;
 // @ts-expect-error timers already follow the global pause
-subscribeToPauseAllSuperTimers(timer);
+subscribeToSuperTimerGlobalPause(timer);
 
 // @ts-expect-error the namespace has no such member
 SuperTimeoutExtras.FrameLop;

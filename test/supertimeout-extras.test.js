@@ -315,7 +315,7 @@ test("the scan pauses what is playing and resumes only that, following pause-all
     media: [playing, stopped, broken], svgs: [svg, stoppedSvg], animations: [running, ...others],
   });
 
-  ctx.subscribeToPauseAllSuperTimers(new AllMediaAndAnimationsPausable());
+  ctx.subscribeToSuperTimerGlobalPause(new AllMediaAndAnimationsPausable());
   assert.deepEqual(playing.calls, []);
   ctx.pauseAllSuperTimers();
   assert.equal(playing.paused, true);
@@ -470,8 +470,8 @@ test("an element taken out of the page is skipped by the scan, but not by an ada
   const handed = new FakeMedia(true);
   const svg = new FakeSvg();
   const { ctx, AllMediaAndAnimationsPausable, MediaPausable } = loadPage({ media: [scanned, handed], svgs: [svg] });
-  ctx.subscribeToPauseAllSuperTimers(new AllMediaAndAnimationsPausable());
-  ctx.subscribeToPauseAllSuperTimers(new MediaPausable(handed));
+  ctx.subscribeToSuperTimerGlobalPause(new AllMediaAndAnimationsPausable());
+  ctx.subscribeToSuperTimerGlobalPause(new MediaPausable(handed));
   ctx.pauseAllSuperTimers();
   scanned.isConnected = handed.isConnected = svg.isConnected = false;
   ctx.resumeAllSuperTimers();
@@ -497,7 +497,7 @@ test("an item held by several pausables plays again only when the last one lets 
   const element = new FakeMedia(true);
   const { ctx, AllMediaAndAnimationsPausable, MediaPausable } = loadPage({ media: [element] });
   const group = new ctx.SuperTimerGroup("music");
-  ctx.subscribeToPauseAllSuperTimers(new AllMediaAndAnimationsPausable());
+  ctx.subscribeToSuperTimerGlobalPause(new AllMediaAndAnimationsPausable());
   group.add(new MediaPausable(element));
   group.add(new MediaPausable(element)); // twice by mistake
 
@@ -928,8 +928,8 @@ test("a refused resume is told once, with the item, its kind, and the error, and
   const { ctx, uncaught, AllMediaAndAnimationsPausable, AudioContextPausable } = loadPage({ media: [media, throwing], animations: [animation] });
   const told = [];
   const onResumeRefused = (event) => told.push(event);
-  ctx.subscribeToPauseAllSuperTimers(new AllMediaAndAnimationsPausable({ onResumeRefused }));
-  ctx.subscribeToPauseAllSuperTimers(new AudioContextPausable(context, { onResumeRefused }));
+  ctx.subscribeToSuperTimerGlobalPause(new AllMediaAndAnimationsPausable({ onResumeRefused }));
+  ctx.subscribeToSuperTimerGlobalPause(new AudioContextPausable(context, { onResumeRefused }));
 
   ctx.pauseAllSuperTimers();
   await context.finishSteps();
@@ -1059,9 +1059,9 @@ test("a pausable added during a pause pauses its item at once, and removing it r
   const { ctx, MediaPausable } = loadPage();
   const pausable = new MediaPausable(element);
   ctx.pauseAllSuperTimers();
-  ctx.subscribeToPauseAllSuperTimers(pausable);
+  ctx.subscribeToSuperTimerGlobalPause(pausable);
   assert.equal(element.paused, true);
-  ctx.unsubscribeFromPauseAllSuperTimers(pausable);
+  ctx.unsubscribeFromSuperTimerGlobalPause(pausable);
   assert.equal(element.paused, false);
 });
 
@@ -1258,7 +1258,7 @@ test("FrameLoop follows the rules for all super timers", () => {
   ctx.resumeAllSuperTimers();
   assert.equal(requests.size, 1);
 
-  assert.throws(() => ctx.subscribeToPauseAllSuperTimers(loop), /does not accept a timer/);
+  assert.throws(() => ctx.subscribeToSuperTimerGlobalPause(loop), /does not accept a timer/);
   assert.equal(loop.start(), false);
   assert.match(warnings[0], /^FrameLoop\.start\(\) was ignored: .* Use FrameLoop\.createStopped\(\)/);
 

@@ -782,6 +782,8 @@ Record each accepted choice here so later work does not re-litigate it.
 
 ### 2026-12-22 — `subscribeToPauseAllSuperTimers()` replaces the name `addSuperPausable()`
 
+*(Renamed again on 2026-12-24, before release: see “Global pause” in the names.)*
+
 - **Choice:**
   - From 2.1.0, the main names are `subscribeToPauseAllSuperTimers(item)` and `unsubscribeFromPauseAllSuperTimers(item)`.
   - `addSuperPausable()` and `removeSuperPausable()` keep working as aliases. All four share the same subscriptions, and an error message names the function that was called.
@@ -998,6 +1000,24 @@ Record each accepted choice here so later work does not re-litigate it.
   - An endless `element.animate()` animation on a removed element runs on, as it would without the add-on.
   - CSS animations and transitions need no rule: the browser cancels them when their element is removed, and the add-on lets go of them. Both behaviors were checked in Chrome 156 only.
   - A test in `test/supertimeout-extras.test.js` guards the choice.
+
+### 2026-12-24 — “Global pause” in the names: the subscribe functions, and `isSuperTimerGlobalPauseActive()`
+
+*(Replaces the names chosen on 2026-12-22 in “`subscribeToPauseAllSuperTimers()` replaces the name `addSuperPausable()`”. The rest of that entry stands.)*
+
+- **Choice:**
+  1. New in 2.1.0: `isSuperTimerGlobalPauseActive()` returns `true` from `pauseAllSuperTimers()` until `resumeAllSuperTimers()`, whichever connected copy was called.
+  2. `subscribeToPauseAllSuperTimers()` becomes `subscribeToSuperTimerGlobalPause()`, and `unsubscribeFromPauseAllSuperTimers()` becomes `unsubscribeFromSuperTimerGlobalPause()`. The replaced names were never released, so they get no aliases. The 2.0 names, `addSuperPausable()` and `removeSuperPausable()`, stay as aliases.
+  3. `pauseAllSuperTimers()`, `resumeAllSuperTimers()`, and `unpauseAllSuperTimers()` keep their names: actions say what they do, and “global pause” names the state they turn on and off.
+- **Alternatives considered:**
+  - No function, only a subscriber: enough to keep a button's label up to date, but a click handler then needs a variable of its own.
+  - `areAllSuperTimersPaused()`: wrong, because a timer resumed with `ignoreGlobalPause` runs during the global pause, and pausing every timer one by one does not start it.
+  - `isPauseAllSuperTimersActive()`, with the subscribe names unchanged: names the function instead of the state.
+  - `isGlobalPauseActive()`: as a script-tag global it could clash with an app's own function, and it does not show which library it belongs to.
+  - An object, `SuperTimerGlobalPause.pause()` and so on: a second way to do what the released functions do.
+- **Compatibility impact:** None for released names. No newer syntax or browser feature is used, and the object that the copies share keeps its shape.
+- **Why:** The owner likes the term. The API already used it in `ignoreGlobalPause` and `getPausedBy().global`, and timers and groups could say whether they are paused, but the global pause could not.
+- **Consequence:** Code that tried the unreleased subscribe names must be changed.
 
 ---
 

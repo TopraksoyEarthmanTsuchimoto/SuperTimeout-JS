@@ -62,7 +62,7 @@
   // Pausables are objects with pause() and resume(). Each record says which sources may hold it.
   // Records are weak, so a dropped group and its pausables can be garbage-collected together.
   const pausableRecords = new WeakMap(); // item -> { global, groups, paused }
-  const globalPausables = new Set(); // items added with subscribeToPauseAllSuperTimers()
+  const globalPausables = new Set(); // items added with subscribeToSuperTimerGlobalPause()
 
   // True when key is within two edits of name, ignoring case, for "did you mean" hints.
   function isNearMiss(key, name) {
@@ -775,7 +775,7 @@
       }
     },
 
-    // The global pause can change only pausables added with subscribeToPauseAllSuperTimers().
+    // The global pause can change only pausables added with subscribeToSuperTimerGlobalPause().
     syncPausables(errors) {
       for (const item of [...globalPausables]) {
         syncPausable(item, errors);
@@ -855,12 +855,12 @@
     return true;
   }
 
-  function subscribeToPauseAllSuperTimers(item) {
-    return subscribe(item, "subscribeToPauseAllSuperTimers()");
+  function subscribeToSuperTimerGlobalPause(item) {
+    return subscribe(item, "subscribeToSuperTimerGlobalPause()");
   }
 
-  function unsubscribeFromPauseAllSuperTimers(item) {
-    return unsubscribe(item, "unsubscribeFromPauseAllSuperTimers()");
+  function unsubscribeFromSuperTimerGlobalPause(item) {
+    return unsubscribe(item, "unsubscribeFromSuperTimerGlobalPause()");
   }
 
   // Backward-compatible aliases, the names in 2.0
@@ -894,6 +894,10 @@
     resumeAllSuperTimers();
   }
 
+  function isSuperTimerGlobalPauseActive() {
+    return globalPause.paused;
+  }
+
   function getActiveSuperTimerCount() {
     let count = 0;
     for (const copy of globalPause.copies) {
@@ -908,10 +912,11 @@
   global.pauseAllSuperTimers = pauseAllSuperTimers;
   global.resumeAllSuperTimers = resumeAllSuperTimers;
   global.unpauseAllSuperTimers = unpauseAllSuperTimers;
+  global.isSuperTimerGlobalPauseActive = isSuperTimerGlobalPauseActive;
   global.getActiveSuperTimerCount = getActiveSuperTimerCount;
   global.SuperTimerGroup = SuperTimerGroup;
-  global.subscribeToPauseAllSuperTimers = subscribeToPauseAllSuperTimers;
-  global.unsubscribeFromPauseAllSuperTimers = unsubscribeFromPauseAllSuperTimers;
+  global.subscribeToSuperTimerGlobalPause = subscribeToSuperTimerGlobalPause;
+  global.unsubscribeFromSuperTimerGlobalPause = unsubscribeFromSuperTimerGlobalPause;
   global.addSuperPausable = addSuperPausable;
   global.removeSuperPausable = removeSuperPausable;
   Object.defineProperty(global, kLoaded, { value: Object.freeze({ version: VERSION, internals }) });

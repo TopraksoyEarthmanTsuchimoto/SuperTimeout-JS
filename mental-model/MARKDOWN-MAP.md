@@ -99,6 +99,7 @@ These are the exact titles in [DESIGN_AND_DECISIONS.md](DESIGN_AND_DECISIONS.md)
 - Timer groups and pausables: the last open details (2026-12-21)
 - `group.clearTimers()`: keep links by default, `{ unlink: true }` to drop them; groups also remember idle members (2026-12-21)
 - `subscribeToPauseAllSuperTimers()` replaces the name `addSuperPausable()` (2026-12-22)
+- “Global pause” in the names: the subscribe functions, and `isSuperTimerGlobalPauseActive()` (2026-12-24)
 
 ### Browser add-on: media and animations
 

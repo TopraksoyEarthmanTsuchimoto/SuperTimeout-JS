@@ -57,7 +57,7 @@ declare namespace SuperTimeoutExtras {
   /**
    * A pausable that finds what is playing on the page each time it is paused: `<audio>` and `<video>`
    * elements, CSS animations and transitions, `element.animate()` animations, and SVG animations.
-   * Give it to `subscribeToPauseAllSuperTimers()` or `group.add()`.
+   * Give it to `subscribeToSuperTimerGlobalPause()` or `group.add()`.
    */
   class AllMediaAndAnimationsPausable {
     #private;

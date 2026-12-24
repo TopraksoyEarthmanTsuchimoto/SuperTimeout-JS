@@ -88,7 +88,7 @@ test("the library uses no DOM or Node-only globals and runs without them", (t) =
   // The test context has only timers and JavaScript built-ins: no window, document, or performance.
   const ctx = loadLibrary(t, { performance: "none" });
   assert.equal(vm.runInContext("typeof window + typeof document + typeof performance", ctx), "undefinedundefinedundefined");
-  for (const name of ["SuperTimeout", "SuperInterval", "pauseAllSuperTimers", "resumeAllSuperTimers", "unpauseAllSuperTimers", "getActiveSuperTimerCount", "SuperTimerGroup", "subscribeToPauseAllSuperTimers", "unsubscribeFromPauseAllSuperTimers", "addSuperPausable", "removeSuperPausable"]) {
+  for (const name of ["SuperTimeout", "SuperInterval", "pauseAllSuperTimers", "resumeAllSuperTimers", "unpauseAllSuperTimers", "isSuperTimerGlobalPauseActive", "getActiveSuperTimerCount", "SuperTimerGroup", "subscribeToSuperTimerGlobalPause", "unsubscribeFromSuperTimerGlobalPause", "addSuperPausable", "removeSuperPausable"]) {
     assert.equal(typeof ctx[name], "function", name);
   }
 });
@@ -101,10 +101,11 @@ test("loading the script twice keeps the first copy so pause-all still reaches e
     pauseAllSuperTimers: ctx.pauseAllSuperTimers,
     resumeAllSuperTimers: ctx.resumeAllSuperTimers,
     unpauseAllSuperTimers: ctx.unpauseAllSuperTimers,
+    isSuperTimerGlobalPauseActive: ctx.isSuperTimerGlobalPauseActive,
     getActiveSuperTimerCount: ctx.getActiveSuperTimerCount,
     SuperTimerGroup: ctx.SuperTimerGroup,
-    subscribeToPauseAllSuperTimers: ctx.subscribeToPauseAllSuperTimers,
-    unsubscribeFromPauseAllSuperTimers: ctx.unsubscribeFromPauseAllSuperTimers,
+    subscribeToSuperTimerGlobalPause: ctx.subscribeToSuperTimerGlobalPause,
+    unsubscribeFromSuperTimerGlobalPause: ctx.unsubscribeFromSuperTimerGlobalPause,
     addSuperPausable: ctx.addSuperPausable,
     removeSuperPausable: ctx.removeSuperPausable,
   };
@@ -162,7 +163,7 @@ test("loading twice in an environment without console does not throw", (t) => {
   assert.doesNotThrow(() => vm.runInContext(otherVersion, ctx));
 });
 
-const libraryNames = ["SuperTimeout", "SuperInterval", "SuperTimerGroup", "pauseAllSuperTimers", "resumeAllSuperTimers", "getActiveSuperTimerCount", "subscribeToPauseAllSuperTimers", "unsubscribeFromPauseAllSuperTimers"];
+const libraryNames = ["SuperTimeout", "SuperInterval", "SuperTimerGroup", "pauseAllSuperTimers", "resumeAllSuperTimers", "isSuperTimerGlobalPauseActive", "getActiveSuperTimerCount", "subscribeToSuperTimerGlobalPause", "unsubscribeFromSuperTimerGlobalPause"];
 
 // Loads one more copy that does not stop at the load guard, as a bundled or imported copy will not.
 // Returns its functions and leaves the globals as they were.
@@ -187,7 +188,7 @@ test("separate copies share the global pause, whichever copy starts or ends it",
   const fired = [];
   const timers = [a, b, c].map((copy, i) => new copy.SuperTimeout(() => fired.push(i), 100));
   const events = [];
-  [a, b, c].forEach((copy, i) => copy.subscribeToPauseAllSuperTimers({
+  [a, b, c].forEach((copy, i) => copy.subscribeToSuperTimerGlobalPause({
     pause: () => events.push("pause " + i),
     resume: () => events.push("resume " + i),
   }));
@@ -224,6 +225,36 @@ test("a copy that loads during a global pause starts paused, and the count cover
   late.clear();
 });
 
+test("isSuperTimerGlobalPauseActive() reports the global pause only, whichever copy changes it", (t) => {
+  const a = loadLibrary(t);
+  const b = loadSeparateCopy(a);
+  const active = () => [a.isSuperTimerGlobalPauseActive(), b.isSuperTimerGlobalPauseActive()];
+  assert.deepEqual(active(), [false, false]);
+
+  const timer = new a.SuperTimeout(() => {}, 1000);
+  const group = new a.SuperTimerGroup();
+  group.add(timer);
+  timer.pause();
+  group.pause();
+  assert.deepEqual(active(), [false, false]); // everything is paused, but not by the global pause
+  timer.resume();
+  group.resume();
+
+  // Subscribers already see the new state while they are being told.
+  const seen = [];
+  a.subscribeToSuperTimerGlobalPause({ pause: () => seen.push(...active()), resume: () => seen.push(...active()) });
+  b.pauseAllSuperTimers();
+  assert.deepEqual(active(), [true, true]);
+  assert.deepEqual(loadSeparateCopy(a).isSuperTimerGlobalPauseActive(), true);
+  timer.resume({ ignoreGlobalPause: true });
+  assert.equal(timer.status, "running");
+  assert.deepEqual(active(), [true, true]);
+  a.unpauseAllSuperTimers();
+  assert.deepEqual(active(), [false, false]);
+  assert.deepEqual(seen, [true, true, false, false]);
+  timer.clear();
+});
+
 test("ignoreGlobalPause ends with that global pause, also when another copy starts the next one", (t) => {
   const a = loadLibrary(t);
   const b = loadSeparateCopy(a);
@@ -243,7 +274,7 @@ test("errors from pausables in several copies are collected, and every copy stil
   const b = loadSeparateCopy(a);
   const timers = [new a.SuperTimeout(() => {}, 100), new b.SuperTimeout(() => {}, 100)];
   for (const [copy, name] of [[a, "first"], [b, "second"]]) {
-    copy.subscribeToPauseAllSuperTimers({ pause() { throw new Error(name); }, resume() {} });
+    copy.subscribeToSuperTimerGlobalPause({ pause() { throw new Error(name); }, resume() {} });
   }
   assert.throws(() => b.pauseAllSuperTimers(), (error) => {
     assert.equal(error.name, "AggregateError");
@@ -260,8 +291,8 @@ test("a pausable that ends the global pause at once leaves every copy running", 
   const b = loadSeparateCopy(a);
   const timers = [new a.SuperTimeout(() => {}, 100), new b.SuperTimeout(() => {}, 100)];
   const calls = [];
-  a.subscribeToPauseAllSuperTimers({ pause: () => b.resumeAllSuperTimers(), resume() {} });
-  b.subscribeToPauseAllSuperTimers({ pause: () => calls.push("pause"), resume: () => calls.push("resume") });
+  a.subscribeToSuperTimerGlobalPause({ pause: () => b.resumeAllSuperTimers(), resume() {} });
+  b.subscribeToSuperTimerGlobalPause({ pause: () => calls.push("pause"), resume: () => calls.push("resume") });
   a.pauseAllSuperTimers();
   assert.deepEqual(timers.map((timer) => timer.status), ["running", "running"]);
   assert.equal(calls.length % 2, 0);
@@ -277,10 +308,10 @@ test("groups and the global pause refuse timers and groups from another copy", (
   const foreignGroup = new b.SuperTimerGroup("b");
   for (const item of [timer, idle]) {
     assert.throws(() => group.add(item), /add\(\) does not accept a timer from another copy of SuperTimeout-JS/);
-    assert.throws(() => a.subscribeToPauseAllSuperTimers(item), /does not accept a timer; timers already follow/);
+    assert.throws(() => a.subscribeToSuperTimerGlobalPause(item), /does not accept a timer; timers already follow/);
   }
   assert.throws(() => group.add(foreignGroup), /add\(\) does not accept a group from another copy/);
-  assert.throws(() => a.subscribeToPauseAllSuperTimers(foreignGroup), /does not accept a SuperTimerGroup/);
+  assert.throws(() => a.subscribeToSuperTimerGlobalPause(foreignGroup), /does not accept a SuperTimerGroup/);
   assert.equal(group.size, 0);
   assert.equal(group.add({ pause() {}, resume() {} }), true);
   assert.equal(foreignGroup.add(timer), true);
@@ -2169,7 +2200,7 @@ test("a pausable held by several sources gets pause() on the first hold and resu
   const item = makePausable(log, "p");
   const a = new ctx.SuperTimerGroup("a");
   const b = new ctx.SuperTimerGroup("b");
-  assert.equal(ctx.subscribeToPauseAllSuperTimers(item), true);
+  assert.equal(ctx.subscribeToSuperTimerGlobalPause(item), true);
   a.add(item);
   b.add(item);
 
@@ -2192,14 +2223,14 @@ test("a pausable held by several sources gets pause() on the first hold and resu
   assert.deepEqual(log, ["p.pause", "p.resume", "p.pause", "p.resume"]);
 
   ctx.pauseAllSuperTimers();
-  assert.equal(ctx.unsubscribeFromPauseAllSuperTimers(item), true);
-  assert.equal(ctx.unsubscribeFromPauseAllSuperTimers(item), false);
+  assert.equal(ctx.unsubscribeFromSuperTimerGlobalPause(item), true);
+  assert.equal(ctx.unsubscribeFromSuperTimerGlobalPause(item), false);
   assert.deepEqual(log, ["p.pause", "p.resume", "p.pause", "p.resume", "p.pause", "p.resume"]);
   ctx.resumeAllSuperTimers();
   assert.equal(log.length, 6);
 });
 
-test("pause-all holds only pausables added with subscribeToPauseAllSuperTimers(), and one added during a global pause pauses at once", (t) => {
+test("pause-all holds only pausables added with subscribeToSuperTimerGlobalPause(), and one added during a global pause pauses at once", (t) => {
   const ctx = loadLibrary(t);
   const log = [];
   const groupOnly = makePausable(log, "groupOnly");
@@ -2209,8 +2240,8 @@ test("pause-all holds only pausables added with subscribeToPauseAllSuperTimers()
 
   ctx.pauseAllSuperTimers();
   assert.deepEqual(log, []);
-  assert.equal(ctx.subscribeToPauseAllSuperTimers(lateGlobal), true);
-  assert.equal(ctx.subscribeToPauseAllSuperTimers(lateGlobal), false);
+  assert.equal(ctx.subscribeToSuperTimerGlobalPause(lateGlobal), true);
+  assert.equal(ctx.subscribeToSuperTimerGlobalPause(lateGlobal), false);
   assert.deepEqual(log, ["lateGlobal.pause"]);
   ctx.resumeAllSuperTimers();
   assert.deepEqual(log, ["lateGlobal.pause", "lateGlobal.resume"]);
@@ -2219,19 +2250,19 @@ test("pause-all holds only pausables added with subscribeToPauseAllSuperTimers()
   assert.equal(ctx.getActiveSuperTimerCount(), 0);
 });
 
-test("subscribeToPauseAllSuperTimers() and unsubscribeFromPauseAllSuperTimers() reject timers and groups", (t) => {
+test("subscribeToSuperTimerGlobalPause() and unsubscribeFromSuperTimerGlobalPause() reject timers and groups", (t) => {
   const ctx = loadLibrary(t);
   const timer = new ctx.SuperTimeout(() => {}, 100);
   const group = new ctx.SuperTimerGroup("g");
-  for (const fn of [ctx.subscribeToPauseAllSuperTimers, ctx.unsubscribeFromPauseAllSuperTimers]) {
+  for (const fn of [ctx.subscribeToSuperTimerGlobalPause, ctx.unsubscribeFromSuperTimerGlobalPause]) {
     assert.throws(() => fn(timer), /does not accept a timer/);
     assert.throws(() => fn(group), /does not accept a SuperTimerGroup/);
   }
   for (const bad of [undefined, null, 1, {}, { pause() {} }]) {
-    assert.throws(() => ctx.subscribeToPauseAllSuperTimers(bad), /needs an object with pause\(\) and resume\(\)/);
-    assert.equal(ctx.unsubscribeFromPauseAllSuperTimers(bad), false);
+    assert.throws(() => ctx.subscribeToSuperTimerGlobalPause(bad), /needs an object with pause\(\) and resume\(\)/);
+    assert.equal(ctx.unsubscribeFromSuperTimerGlobalPause(bad), false);
   }
-  assert.equal(ctx.unsubscribeFromPauseAllSuperTimers({ pause() {}, resume() {} }), false);
+  assert.equal(ctx.unsubscribeFromSuperTimerGlobalPause({ pause() {}, resume() {} }), false);
   timer.clear();
 });
 
@@ -2241,21 +2272,21 @@ test("addSuperPausable() and removeSuperPausable() are aliases that share the su
   const item = makePausable(log, "a");
 
   assert.equal(ctx.addSuperPausable(item), true);
-  assert.equal(ctx.subscribeToPauseAllSuperTimers(item), false);
+  assert.equal(ctx.subscribeToSuperTimerGlobalPause(item), false);
   ctx.pauseAllSuperTimers();
   ctx.resumeAllSuperTimers();
-  assert.equal(ctx.unsubscribeFromPauseAllSuperTimers(item), true);
+  assert.equal(ctx.unsubscribeFromSuperTimerGlobalPause(item), true);
   assert.equal(ctx.removeSuperPausable(item), false);
-  assert.equal(ctx.subscribeToPauseAllSuperTimers(item), true);
+  assert.equal(ctx.subscribeToSuperTimerGlobalPause(item), true);
   assert.equal(ctx.addSuperPausable(item), false);
   assert.equal(ctx.removeSuperPausable(item), true);
   assert.equal(log.length, 2); // one pause() and one resume()
 
   const group = new ctx.SuperTimerGroup();
-  for (const name of ["subscribeToPauseAllSuperTimers", "unsubscribeFromPauseAllSuperTimers", "addSuperPausable", "removeSuperPausable"]) {
+  for (const name of ["subscribeToSuperTimerGlobalPause", "unsubscribeFromSuperTimerGlobalPause", "addSuperPausable", "removeSuperPausable"]) {
     assert.throws(() => ctx[name](group), (error) => error.message.startsWith(name + "() does not accept a SuperTimerGroup"));
   }
-  for (const name of ["subscribeToPauseAllSuperTimers", "addSuperPausable"]) {
+  for (const name of ["subscribeToSuperTimerGlobalPause", "addSuperPausable"]) {
     assert.throws(() => ctx[name](() => {}), (error) => error.message.startsWith(name + "() needs an object with pause()"));
   }
 });
@@ -2284,9 +2315,9 @@ test("several throwing pausables are thrown together as one AggregateError", (t)
   const ctx = loadLibrary(t);
   const log = [];
   const errors = [new Error("one"), new Error("two")];
-  ctx.subscribeToPauseAllSuperTimers(makePausable(log, "a", { resume: () => { throw errors[0]; } }));
-  ctx.subscribeToPauseAllSuperTimers(makePausable(log, "b"));
-  ctx.subscribeToPauseAllSuperTimers(makePausable(log, "c", { resume: () => { throw errors[1]; } }));
+  ctx.subscribeToSuperTimerGlobalPause(makePausable(log, "a", { resume: () => { throw errors[0]; } }));
+  ctx.subscribeToSuperTimerGlobalPause(makePausable(log, "b"));
+  ctx.subscribeToSuperTimerGlobalPause(makePausable(log, "c", { resume: () => { throw errors[1]; } }));
   ctx.pauseAllSuperTimers();
   assert.throws(() => ctx.resumeAllSuperTimers(), (error) => {
     assert.equal(error.name, "AggregateError");
@@ -2316,8 +2347,8 @@ test("a failed add() throws but leaves the pausable registered", (t) => {
 
   ctx.pauseAllSuperTimers();
   const globalItem = makePausable(log, "q", { pause: () => { throw boom; } });
-  assert.throws(() => ctx.subscribeToPauseAllSuperTimers(globalItem), (error) => error === boom);
-  assert.equal(ctx.subscribeToPauseAllSuperTimers(globalItem), false);
+  assert.throws(() => ctx.subscribeToSuperTimerGlobalPause(globalItem), (error) => error === boom);
+  assert.equal(ctx.subscribeToSuperTimerGlobalPause(globalItem), false);
   ctx.resumeAllSuperTimers();
   assert.deepEqual(log, ["p.pause", "p.resume", "q.pause", "q.resume"]);
 });
@@ -2332,18 +2363,18 @@ test("pause-all and resume-all loop over a snapshot while pausables add, remove,
   const removed = makePausable(log, "removed");
   const first = makePausable(log, "first", {
     pause: () => {
-      ctx.subscribeToPauseAllSuperTimers(later);
-      ctx.unsubscribeFromPauseAllSuperTimers(removed);
+      ctx.subscribeToSuperTimerGlobalPause(later);
+      ctx.unsubscribeFromSuperTimerGlobalPause(removed);
       doomed.clear();
       lateTimer = new ctx.SuperTimeout(() => {}, 100);
     },
     resume: () => {
-      ctx.unsubscribeFromPauseAllSuperTimers(later);
-      ctx.subscribeToPauseAllSuperTimers(extra);
+      ctx.unsubscribeFromSuperTimerGlobalPause(later);
+      ctx.subscribeToSuperTimerGlobalPause(extra);
     },
   });
-  ctx.subscribeToPauseAllSuperTimers(first);
-  ctx.subscribeToPauseAllSuperTimers(removed);
+  ctx.subscribeToSuperTimerGlobalPause(first);
+  ctx.subscribeToSuperTimerGlobalPause(removed);
 
   ctx.pauseAllSuperTimers();
   assert.deepEqual(log, ["first.pause", "later.pause"]);
@@ -2351,7 +2382,7 @@ test("pause-all and resume-all loop over a snapshot while pausables add, remove,
   assert.equal(lateTimer.status, "paused");
 
   ctx.resumeAllSuperTimers();
-  // later is released once, by unsubscribeFromPauseAllSuperTimers(), and extra joins with nothing to pause it.
+  // later is released once, by unsubscribeFromSuperTimerGlobalPause(), and extra joins with nothing to pause it.
   assert.deepEqual(log, ["first.pause", "later.pause", "first.resume", "later.resume"]);
   assert.equal(lateTimer.status, "running");
   // first.pause() adds later again, which pauses it at once, before the loop reaches extra.
@@ -2884,7 +2915,7 @@ test("groups and pause-all treat a driven timer as a timer, not as a pausable", 
   assert.equal(requests.size, 0);
   assert.equal(group.has(loop), true);
   assert.equal(group.size, 1);
-  assert.throws(() => ctx.subscribeToPauseAllSuperTimers(loop), /does not accept a timer/);
+  assert.throws(() => ctx.subscribeToSuperTimerGlobalPause(loop), /does not accept a timer/);
   assert.equal(group.remove(loop), true);
   assert.equal(loop.status, "running");
 

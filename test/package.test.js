@@ -120,7 +120,7 @@ test("importing exports the same names as the script-tag files, and adds one hid
   const builtIn = vm.runInContext("Object.getOwnPropertyNames(globalThis)", page);
   vm.runInContext(read("supertimeout.js"), page);
   const globals = Object.getOwnPropertyNames(page).filter((name) => !builtIn.includes(name));
-  assert.equal(globals.length, 11);
+  assert.equal(globals.length, 12);
   assert.deepEqual(Object.keys(core), globals.sort());
   vm.runInContext(read("supertimeout-extras.js"), page);
   assert.deepEqual(Object.keys(extras), Object.keys(page.SuperTimeoutExtras).sort());

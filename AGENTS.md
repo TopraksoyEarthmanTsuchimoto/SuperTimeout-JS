@@ -72,11 +72,11 @@ Shipped library vs toolchain: requiring modern Node to *build* is a smaller issu
 
 Current names (released in 2.0.0 unless marked otherwise, see `CHANGELOG.md`):
 
-- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `subscribeToPauseAllSuperTimers` and `unsubscribeFromPauseAllSuperTimers` (new in 2.1.0, not released yet), and their aliases from 2.0, `addSuperPausable` and `removeSuperPausable`.
+- Globals: `SuperTimeout`, `SuperInterval`, `pauseAllSuperTimers`, `resumeAllSuperTimers`, `unpauseAllSuperTimers` (alias of `resumeAllSuperTimers`), `getActiveSuperTimerCount`, `SuperTimerGroup`, `isSuperTimerGlobalPauseActive`, `subscribeToSuperTimerGlobalPause`, and `unsubscribeFromSuperTimerGlobalPause` (new in 2.1.0, not released yet), and the 2.0 names of the last two, kept as aliases, `addSuperPausable` and `removeSuperPausable`.
 - Constructors: `new SuperTimeout(callback, delay, ...args)` and `new SuperInterval(callback, delay, ...args)`. Extra arguments go to the callback, and `this` inside it is the timer.
 - Static factories: `SuperTimeout.createStopped(callback, delay, ...args)` and `SuperInterval.createStopped(...)` create an `"idle"` timer that waits for `start()`.
 - Instance methods: `start`, `pause`, `resume(options?)`, `clear`, `restart`, `getPausedBy`. `start`, `pause`, and `resume` return `true` if the call changed the timer's pause controls (or started it), `false` otherwise. `resume({ ignoreGlobalPause: true })` runs a timer through the current global pause. `getPausedBy()` returns a frozen `{ self, global, groups }` snapshot; `groups` lists the names of the groups holding the timer.
-- Groups: `new SuperTimerGroup(name?)` with `add`, `remove`, `has`, `pause`, `resume`, `clearTimers(options?)`, and read-only `name`, `isPaused`, `size`. Pausables (objects with `pause()` / `resume()`) join the global pause with `subscribeToPauseAllSuperTimers` / `unsubscribeFromPauseAllSuperTimers` and groups with `group.add` (see `mental-model/DESIGN_AND_DECISIONS.md`, the “Timer groups” entries).
+- Groups: `new SuperTimerGroup(name?)` with `add`, `remove`, `has`, `pause`, `resume`, `clearTimers(options?)`, and read-only `name`, `isPaused`, `size`. Pausables (objects with `pause()` / `resume()`) join the global pause with `subscribeToSuperTimerGlobalPause` / `unsubscribeFromSuperTimerGlobalPause` and groups with `group.add` (see `mental-model/DESIGN_AND_DECISIONS.md`, the “Timer groups” entries).
 - Pausing uses independent holds: a timer's own `pause()` and the global pause are separate, and the global pause lasts until `resumeAllSuperTimers()` (see `mental-model/DESIGN_AND_DECISIONS.md`, “Pause model”).
 - Instance read-only getters: `remainingTime`, `status`, `delay`, `isPaused`.
 - Types: `supertimeout.d.ts` describes all of the above for TypeScript 4.9 and newer (see `mental-model/DESIGN_AND_DECISIONS.md`, “TypeScript types”).
@@ -119,7 +119,7 @@ TopraksoyEarthmanTsuchimoto is a frontend developer. On Node, npm, ESM vs CJS, C
 
 | Build | Role |
 |---|---|
-| Classic / IIFE (CDN, `<script>`) | Assign every global listed under “Public API” (timers, `SuperTimerGroup`, pause/resume-all, the pausable functions, **all aliases**, and `getActiveSuperTimerCount`) on **`globalThis`** (not `window` / `global` detect). The add-on's file assigns only `SuperTimeoutExtras`. |
+| Classic / IIFE (CDN, `<script>`) | Assign every global listed under “Public API” (timers, `SuperTimerGroup`, pause/resume-all, the pausable functions, **all aliases**, `isSuperTimerGlobalPauseActive`, and `getActiveSuperTimerCount`) on **`globalThis`** (not `window` / `global` detect). The add-on's file assigns only `SuperTimeoutExtras`. |
 | ESM (no CJS, decided 2026-12-22) | Named `export` only. **Do not** write to `globalThis`, except the hidden shared-pause property. |
 
 The license is decided: the Community Source-Available License in `LICENSE` (see `mental-model/DESIGN_AND_DECISIONS.md`, 2026-12-20). Do not change it or publish anything without a go-ahead.

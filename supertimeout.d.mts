@@ -157,7 +157,7 @@ export declare class SuperTimerGroup {
   clearTimers(options?: SuperTimerGroupClearOptions): number;
 }
 
-/** Starts the global pause, which holds every timer and every pausable subscribed with `subscribeToPauseAllSuperTimers()`. */
+/** Starts the global pause, which holds every timer and every pausable subscribed with `subscribeToSuperTimerGlobalPause()`. */
 export declare function pauseAllSuperTimers(): void;
 
 /** Ends the global pause. Timers paused by their own `pause()` or by a group stay paused. */
@@ -166,6 +166,12 @@ export declare function resumeAllSuperTimers(): void;
 /** Alias of `resumeAllSuperTimers()`. */
 export declare function unpauseAllSuperTimers(): void;
 
+/**
+ * True from `pauseAllSuperTimers()` until `resumeAllSuperTimers()`, whichever copy of the library was
+ * called. A timer resumed with `{ ignoreGlobalPause: true }` runs even while this is true.
+ */
+export declare function isSuperTimerGlobalPauseActive(): boolean;
+
 /** The number of running or paused timers, in every copy of the library that shares the global pause. */
 export declare function getActiveSuperTimerCount(): number;
 
@@ -173,13 +179,13 @@ export declare function getActiveSuperTimerCount(): number;
  * Subscribes an object to the global pause: `pauseAllSuperTimers()` calls its `pause()`, and
  * `resumeAllSuperTimers()` its `resume()`. Returns true if it was not subscribed yet.
  */
-export declare function subscribeToPauseAllSuperTimers<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
+export declare function subscribeToSuperTimerGlobalPause<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
 
 /** Ends an object's subscription to the global pause. Returns true if it was subscribed. */
-export declare function unsubscribeFromPauseAllSuperTimers<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
+export declare function unsubscribeFromSuperTimerGlobalPause<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
 
-/** Alias of `subscribeToPauseAllSuperTimers()`, its name in 2.0. */
+/** Alias of `subscribeToSuperTimerGlobalPause()`, its name in 2.0. */
 export declare function addSuperPausable<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;
 
-/** Alias of `unsubscribeFromPauseAllSuperTimers()`, its name in 2.0. */
+/** Alias of `unsubscribeFromSuperTimerGlobalPause()`, its name in 2.0. */
 export declare function removeSuperPausable<T extends SuperPausable>(item: SuperGlobalPausableItem<T>): boolean;

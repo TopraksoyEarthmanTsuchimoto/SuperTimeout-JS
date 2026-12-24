@@ -269,12 +269,28 @@ music.play();
 <script src="supertimeout-extras.js"></script>
 ```
 ```js
-subscribeToPauseAllSuperTimers(new SuperTimeoutExtras.AllMediaAndAnimationsPausable());
+subscribeToSuperTimerGlobalPause(new SuperTimeoutExtras.AllMediaAndAnimationsPausable());
 
 pauseAllSuperTimers();   // timers, sounds, videos, and animations stop
 resumeAllSuperTimers();  // and go on where they were
 ```
-`subscribeToPauseAllSuperTimers()` is the new name of `addSuperPausable()`, and `unsubscribeFromPauseAllSuperTimers()` of `removeSuperPausable()`. The old names keep working.
+`subscribeToSuperTimerGlobalPause()` is the new name of `addSuperPausable()`, and `unsubscribeFromSuperTimerGlobalPause()` of `removeSuperPausable()`. The old names keep working.
+
+`supertimeout.js` 2.1.0 can also tell you whether the global pause is on, that is, between `pauseAllSuperTimers()` and `resumeAllSuperTimers()`. With `isSuperTimerGlobalPauseActive()`, a pause button needs no variable of its own. To keep its label right wherever the pause comes from, subscribe to the global pause:
+```js
+const button = document.querySelector("#pause");
+
+button.addEventListener("click", () => {
+  if (isSuperTimerGlobalPauseActive()) resumeAllSuperTimers();
+  else pauseAllSuperTimers();
+});
+
+subscribeToSuperTimerGlobalPause({
+  pause() { button.textContent = "Resume"; },
+  resume() { button.textContent = "Pause"; },
+});
+```
+It reports only the global pause. It stays `false` when you pause timers one by one or through a group, and `true` while a timer runs through the global pause with `ignoreGlobalPause`.
 
 The add-on has one global, `SuperTimeoutExtras`, with four classes in it. It never replaces or changes the browser's own functions.
 
@@ -285,7 +301,7 @@ The add-on has one global, `SuperTimeoutExtras`, with four classes in it. It nev
 | `AudioContextPausable(context, options?)` | One `AudioContext`, and with it all the Web Audio sound that it plays. |
 | `FrameLoop(callback, options?)` | A [frame loop](#frameloop-experimental) for a game or an animation that you draw yourself. |
 
-The first three are [pausables](#pausables): give them to `subscribeToPauseAllSuperTimers()`, to a group, or to both. `FrameLoop` is a timer, so it follows the global pause by itself.
+The first three are [pausables](#pausables): give them to `subscribeToSuperTimerGlobalPause()`, to a group, or to both. `FrameLoop` is a timer, so it follows the global pause by itself.
 ```js
 const music = new Audio("music.mp3");
 const sounds = new SuperTimerGroup("sounds");
@@ -415,7 +431,7 @@ const worker = new Worker("worker.js");
 const canvas = document.querySelector("canvas").transferControlToOffscreen();
 worker.postMessage({ canvas }, [canvas]);
 
-subscribeToPauseAllSuperTimers({
+subscribeToSuperTimerGlobalPause({
   pause() { worker.postMessage("pause"); },
   resume() { worker.postMessage("resume"); },
 });
@@ -429,7 +445,7 @@ Loading `supertimeout-extras.js` never throws, even where there is no page. Usin
 * Options are not an object, contain an unknown name (the message points out a likely typo), or have a wrong value, including `undefined`.
 * The first three classes are created where there is no page.
 * A `FrameLoop` is created where the browser has no working `requestAnimationFrame()`, or without a `supertimeout.js` that fits it. Use the same version of both files.
-* A `FrameLoop` is given to `subscribeToPauseAllSuperTimers()`, because it already follows the global pause.
+* A `FrameLoop` is given to `subscribeToSuperTimerGlobalPause()`, because it already follows the global pause.
 
 ### Where the add-on runs
 It is made for the same browsers as `supertimeout.js` (see [Browser and Node support](#browser-and-node-support)), judging by documented feature support. Its checks passed in current versions of Chrome, Edge, and Firefox, and on real older devices: Chrome 109 and Firefox 115 ESR on Windows 7, and Chrome 106 on Android 6. Chrome 96, Samsung Internet 17, and Edge 109 have not been run. A frame loop in a worker needs Chrome 69, Firefox 99, or Safari 16.4, and drawing on an `OffscreenCanvas` needs Chrome 69, Firefox 105, or Safari 16.4.
