@@ -66,6 +66,26 @@ function runLate(t, untilDueMs, lateMs) {
   t.mock.timers.tick(0);
 }
 
+test("with Node's mock timers, an interval keeps its rate once performance.now() is faked as the README says", (t) => {
+  const page = vm.createContext({ performance, setTimeout: (...args) => setTimeout(...args), clearTimeout: (id) => clearTimeout(id) });
+  vm.runInContext(sourceCode, page);
+  // These two lines are the README's advice, in "Testing with fake timers".
+  t.mock.timers.enable();
+  t.mock.method(performance, "now", () => Date.now());
+
+  const ticks = [];
+  const nativeTicks = [];
+  const iv = new page.SuperInterval(() => ticks.push(Date.now()), 1000);
+  const native = setInterval(() => nativeTicks.push(Date.now()), 1000);
+  tickPeriods(t, 1000, 12);
+  assert.equal(ticks.length, 12);
+  assert.deepEqual(ticks, nativeTicks);
+  t.mock.timers.tick(400);
+  assert.equal(iv.remainingTime, 600);
+  iv.clear();
+  clearInterval(native);
+});
+
 function loadTwice(t, secondSource) {
   const ctx = loadLibrary(t);
   const warnings = [];
@@ -1795,6 +1815,23 @@ test("the wait after a late tick is the delay minus the lateness, made up by at 
     new clock.ctx.SuperInterval(() => {}, delay);
     clock.runNext();
     assert.deepEqual(clock.waits(), [wait], `delay ${delay}, ${lateMs} ms late`);
+  }
+});
+
+test("remainingTime never exceeds the delay after an early tick, and pausing there keeps the delay", () => {
+  for (const earlyMs of [0.3, 1, 10]) {
+    const clock = loadOnClock((dueMs) => dueMs - earlyMs);
+    const read = [];
+    const iv = new clock.ctx.SuperInterval(function () {
+      read.push(this.remainingTime);
+      this.pause();
+      read.push(this.remainingTime);
+    }, 1000);
+    clock.runNext();
+    assert.equal(clock.now(), 1000 - earlyMs);
+    assert.deepEqual(read, [1000, 1000], earlyMs + " ms early");
+    iv.resume();
+    assert.deepEqual(clock.waits(), [1000], earlyMs + " ms early");
   }
 });
 

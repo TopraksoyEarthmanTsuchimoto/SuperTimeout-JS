@@ -556,7 +556,7 @@ When a timer's callback throws, SuperTimeout does not catch the error, just as n
 
 The 50 ms limit is fixed: there is no setting to change it.
 
-`remainingTime` always tells when the next tick is due, so inside a tick that ran 10 ms late it reads `delay - 10`, and pausing there keeps that time.
+`remainingTime` tells when the next tick is due, so inside a tick that ran 10 ms late it reads `delay - 10`, and pausing there keeps that time. It never reads more than `delay`. A tick can also run a millisecond or so early. The wait after it is then that much longer than `delay`, but `remainingTime` reads `delay` until the extra time has passed, and pausing before that leaves the extra out.
 
 Browsers can still hold timers back, for example in background tabs or while the device sleeps. For a clock or a countdown that must show the real time that has passed, work it out from `performance.now()` or `Date.now()` on each tick instead of counting ticks.
 
@@ -573,7 +573,14 @@ Both timer types run on the browser's or Node's own `setTimeout`, so they can ne
 While a timer is overdue, its `remainingTime` reads `0` until the callback runs.
 
 ### Testing with fake timers
-If you test your code with Node's fake timers (`mock.timers` in `node:test`), advance the clock one period at a time. Those fake timers run everything due within one `tick()` at that tick's end time, so to `SuperInterval` a single `tick(1000)` looks like one very late tick. With a 100 ms interval it gives 1 callback, where the native `setInterval` gives 10.
+Node's fake timers (`mock.timers` in `node:test`) do not fake `performance.now()`, which SuperTimeout measures time with. Without it, a `SuperInterval` ticks more and more slowly in the test, and `remainingTime` does not count down. So fake it too, before you create any timer:
+```js
+t.mock.timers.enable();
+t.mock.method(performance, "now", () => Date.now());
+```
+`t` is the argument that `node:test` gives to your test function. If you pass a list of `apis` to `enable()`, include `"Date"` in it.
+
+Then advance the clock one period at a time. Those fake timers run everything due within one `tick()` at that tick's end time, so to `SuperInterval` a single `tick(1000)` looks like one very late tick. With a 100 ms interval it gives 1 callback, where the native `setInterval` gives 10.
 
 ## Things to watch for
 One difference to remember when clearing timers:

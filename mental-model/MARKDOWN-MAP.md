@@ -87,6 +87,7 @@ These are the exact titles in [DESIGN_AND_DECISIONS.md](DESIGN_AND_DECISIONS.md)
 
 - `SuperInterval` keeps its own schedule, with drift correction and a `min(50 ms, delay / 2)` tolerance (2026-12-21)
 - A late `SuperInterval` tick always makes up for its lateness, within the tolerance (2026-12-22)
+- `remainingTime` never exceeds `delay`, even after an early tick (2026-12-24)
 
 ### Pausing, groups, and pausables
 

@@ -341,7 +341,7 @@ Record each accepted choice here so later work does not re-litigate it.
 
 ### 2026-12-21 — `SuperInterval` keeps its own schedule, with drift correction and a `min(50 ms, delay / 2)` tolerance
 
-*(Amended on 2026-12-22: a tick later than the tolerance no longer restarts the schedule with a full `delay`; see “A late `SuperInterval` tick always makes up for its lateness, within the tolerance”. The claim below that a hidden tab's tick rate equals native was wrong in general.)*
+*(Amended on 2026-12-22: a tick later than the tolerance no longer restarts the schedule with a full `delay`; see “A late `SuperInterval` tick always makes up for its lateness, within the tolerance”. The claim below that a hidden tab's tick rate equals native was wrong in general. Refined on 2026-12-24 for early ticks; see “`remainingTime` never exceeds `delay`, even after an early tick”.)*
 
 - **Choice:**
   - `SuperInterval` stops using the native `setInterval`. It schedules every tick with its own `setTimeout`, so `remainingTime` and pause / resume describe when the library's next tick will actually run, the same way in every engine.
@@ -1018,6 +1018,23 @@ Record each accepted choice here so later work does not re-litigate it.
 - **Compatibility impact:** None for released names. No newer syntax or browser feature is used, and the object that the copies share keeps its shape.
 - **Why:** The owner likes the term. The API already used it in `ignoreGlobalPause` and `getPausedBy().global`, and timers and groups could say whether they are paused, but the global pause could not.
 - **Consequence:** Code that tried the unreleased subscribe names must be changed.
+
+### 2026-12-24 — `remainingTime` never exceeds `delay`, even after an early tick
+
+*(Refines the `remainingTime` point of “`SuperInterval` keeps its own schedule, with drift correction and a `min(50 ms, delay / 2)` tolerance”, 2026-12-21.)*
+
+- **Choice:** After a tick that ran early, the next wait is `delay` plus the time it was early, as before. `remainingTime` still reads at most `delay`, and a pause before the extra time has passed saves `delay` and drops the extra. The code already worked this way and did not change.
+- **Alternatives considered:**
+  - Removing the limit (proposed by Grok): a 100 ms interval would sometimes report 101 or 102, against the range `[0, delay]` promised in 2.0.0.
+  - Saving the extra on a pause without showing it: keeps the range, but its timing was no better in ordinary engines, and a paused timer would show less than it saved.
+- **Compatibility impact:** None. The library's code did not change.
+- **Why:**
+  - Early ticks are early by very little. Largest measured in 60 s, on Windows 11: Chrome 159 0.6 ms, Edge 159 0.4 ms, Firefox 162 1 ms, Node 26 1.5 ms (1.7 ms in a separate stress run).
+  - With a pause in every tick in real Node, the error was about 0.5 ms per tick with and without the alternatives, because every pause also rounds the time up.
+  - The limit also contains damage when the clock and the timers disagree: a pause brings a wait that grew far too long back to `delay`.
+- **Consequence:**
+  - Known limit: with Firefox's `privacy.resistFingerprinting` (off by default), the clock moves in 16.67 ms steps, and ticks looked up to 23 ms early. An interval that is paused in every tick then runs about 2.6 ms fast per pause (simulated).
+  - The detailed README describes the limit, and a test in `test/supertimeout.test.js` guards it.
 
 ---
 
